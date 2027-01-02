@@ -686,6 +686,8 @@ class DomEvents extends Base {
     }
 
     /**
+     * @summary Forwards what an input holds. `badInput` tells text the browser can't read from an empty input: a number
+     * input reports an empty value for both.
      * @param {InputEvent} event
      */
     onChange(event) {
@@ -694,8 +696,9 @@ class DomEvents extends Base {
 
             data = {
                 ...me.getEventData(event),
-                valid: target.checkValidity?.(),
-                value: target.value
+                badInput: target.validity?.badInput,
+                valid   : target.checkValidity?.(),
+                value   : target.value
             };
 
         // input and change events can pass a FileList for input type file

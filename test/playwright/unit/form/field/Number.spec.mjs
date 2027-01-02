@@ -520,6 +520,71 @@ test.describe('Neo.form.field.Number', () => {
         expect(wrapUp.validate(false)).toBe(true);
     });
 
+    test.describe('text a native input can not read', () => {
+        const
+            // What the browser reports for "5-": no value, and that there is text all the same
+            unreadable = {badInput: true, valid: false, value: ''},
+            type       = (field, value) => field.onInputValueChange({badInput: false, valid: true, value}),
+            leave      = field => {
+                field.containsFocus = false;
+                field.onFocusLeave({oldPath: []})
+            };
+
+        test('is invalid, quiet while the field has the focus and an error once it is left', () => {
+            const field = createField({containsFocus: true, maxValue: 100, minValue: -100, stepSize: 0.5});
+
+            type(field, '5');
+            field.onInputValueChange(unreadable);
+            expect(field.value).toBeNull();
+            expect(field.isValid()).toBe(false);
+            expect(field.hasContent(), 'the label stays out of the way of the text').toBe(true);
+            expect(field.error).toBeNull();
+
+            type(field, '5.5');
+            expect(field.value).toBe(5.5);
+            expect(field.isValid()).toBe(true);
+            expect(field.error).toBeNull();
+
+            field.onInputValueChange(unreadable);
+            leave(field);
+            expect(field.value).toBeNull();
+            expect(field.isValid()).toBe(false);
+            expect(field.error).toBe(field.errorTextInvalidNumber);
+
+            type(field, '6');
+            leave(field);
+            expect(field.value).toBe(6);
+            expect(field.isValid()).toBe(true);
+            expect(field.error).toBeNull()
+        });
+
+        test('says so in a required field, which keeps its own text when it is empty', () => {
+            const field = createField({containsFocus: true, required: true});
+
+            field.onInputValueChange(unreadable);
+            leave(field);
+            expect(field.error).toBe(field.errorTextInvalidNumber);
+
+            field.onInputValueChange({badInput: false, valid: false, value: ''});
+            leave(field);
+            expect(field.hasContent()).toBe(false);
+            expect(field.error).toBe(field.errorTextRequired)
+        });
+
+        test('goes with every value set by code, the same empty one too', () => {
+            for (const set of [field => {field.value = null}, field => {field.value = 7}, field => field.reset(), field => field.reset(7)]) {
+                const field = createField({containsFocus: true});
+
+                field.onInputValueChange(unreadable);
+                leave(field);
+                set(field);
+                expect(field.isValid(), String(set)).toBe(true);
+                expect(field.error, String(set)).toBeNull();
+                expect(field.hasContent(), String(set)).toBe(field.value !== null)
+            }
+        })
+    });
+
     test.describe('useLocalizedFormat', () => {
         test('defaults to false and leaves native number input untouched', () => {
             const field = createField({minValue: 0, maxValue: 10, stepSize: 0.1, value: 2.9});

@@ -218,6 +218,35 @@ test('an end before the start marks the part of the end that changed: its time o
     }
 });
 
+test('a progress the browser can not read keeps the editor open and the saved number; a readable one saves', () => {
+    const
+        // An event without a progress shows 0, so only a saved number can show the loss
+        store    = Neo.create(Events, {data: [{
+            id: 'first', title: 'Original', startDate: new Date(2026, 10, 10, 12), endDate: new Date(2026, 10, 10, 16), percentDone: 50
+        }]}),
+        record   = store.get('first'),
+        editor   = Neo.create(EventEditor, {appName}),
+        progress = () => editor.getField('percentDone');
+
+    try {
+        editor.openForRecord(record);
+        // What the browser reports for "50-"
+        progress().onInputValueChange({badInput: true, valid: false, value: ''});
+        expect(editor.save()).toBe(false);
+        expect(editor.hidden).toBe(false);
+        expect(progress().error).toBe(progress().errorTextInvalidNumber);
+        expect(record.percentDone).toBe(50);
+
+        progress().onInputValueChange({badInput: false, valid: true, value: '60'});
+        expect(editor.save()).toEqual({percentDone: 60});
+        expect(editor.hidden).toBe(true);
+        expect(record.percentDone).toBe(60)
+    } finally {
+        editor.destroy();
+        store.destroy()
+    }
+});
+
 test('an owner can refuse an edit and accept the same draft on retry', () => {
     const
         store = Neo.create(Events, {data: [{

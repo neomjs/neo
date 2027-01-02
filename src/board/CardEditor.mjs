@@ -472,7 +472,7 @@ class CardEditor extends Dialog {
             };
 
         if (module === NumberField) {
-            Object.assign(config, {clearable: false, disabledChars: null, useSpinButtons: false})
+            Object.assign(config, {clearable: false, useSpinButtons: false})
         } else if (module === DateField) {
             Object.assign(config, {clearable: false, triggers: []})
         } else if (module === TextField) {
@@ -833,7 +833,6 @@ class CardEditor extends Dialog {
             {
                 module        : NumberField,
                 clearable     : false,
-                disabledChars : null,
                 id            : `${me.id}__field__progress`,
                 labelText     : labels.progress,
                 maxValue      : 100,
@@ -1151,8 +1150,8 @@ class CardEditor extends Dialog {
      * writes nothing: the editor rebinds to the board's current Record of the same key and stays open with its values,
      * or hides when the key is gone, and the board announces either outcome.
      *
-     * A move the board refuses writes nothing and keeps the editor open with its values and the reason. A board with
-     * `editable: false` saves nothing.
+     * A move the board refuses writes nothing and keeps the editor open with its values and the reason. So does a field
+     * that isn't valid, which shows its error. A board with `editable: false` saves nothing.
      * @returns {Object|null} The committed changes, or null when nothing was written
      */
     save() {
@@ -1179,6 +1178,10 @@ class CardEditor extends Dialog {
                 me.hide()
             }
 
+            return null
+        }
+
+        if (!me.validateFields()) {
             return null
         }
 
@@ -1246,7 +1249,7 @@ class CardEditor extends Dialog {
             status                 = Object.hasOwn(changes, statusField) ? changes[statusField] : draft[statusField],
             result;
 
-        if (!board) {
+        if (!board || !me.validateFields()) {
             return null
         }
 
@@ -1367,6 +1370,16 @@ class CardEditor extends Dialog {
             me.initialValues[name] = formatted;
             me.setFieldValue(name, formatted)
         })
+    }
+
+    /**
+     * @summary Validates every field a person can see, so that each one which isn't valid shows its error. The lane
+     * field of a board without lanes is hidden and empty, and nobody could correct it.
+     * @returns {Boolean} True when all of them are valid
+     * @protected
+     */
+    validateFields() {
+        return [...this.fieldMap.values()].filter(field => !field.hidden && !field.validate(false)).length === 0
     }
 }
 

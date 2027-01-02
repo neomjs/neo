@@ -385,7 +385,6 @@ class EventEditor extends Dialog {
                 {
                     module        : NumberField,
                     clearable     : false,
-                    disabledChars : null,
                     id            : `${me.id}__field__${percentDoneField}`,
                     labelText     : me.t('neo.timeline.eventEditor.field.progress'),
                     maxValue      : 100,
@@ -1052,6 +1051,10 @@ class EventEditor extends Dialog {
             return false
         }
 
+        if (!me.validateFields()) {
+            return false
+        }
+
         let
             changes = me.getChanges({startDate, endDate}),
             keys    = Object.keys(changes);
@@ -1252,6 +1255,15 @@ class EventEditor extends Dialog {
         }
 
         return false
+    }
+
+    /**
+     * @summary Validates every field a person can see, so that each one which isn't valid shows its error.
+     * @returns {Boolean} True when all of them are valid
+     * @protected
+     */
+    validateFields() {
+        return [...this.fieldMap.values()].filter(field => !field.hidden && !field.validate(false)).length === 0
     }
 }
 
