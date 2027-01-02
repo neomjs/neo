@@ -195,6 +195,27 @@ class MultiWindowGraphScene extends GraphScene {
     }
 
     /**
+     * @summary Returns the shared screen-projection frame for the whole picture or for the window named by
+     * `data.canvasId`, offsetting coordinates by that window's `part` inside the desktop picture.
+     * @param {Object} [data]          Optional routing payload
+     * @param {String} [data.canvasId] Target window canvas identifier
+     * @returns {{height: Number, M: Float32Array, offsetX: Number, offsetY: Number, pictureHeight: Number, pictureWidth: Number, width: Number}}
+     * @protected
+     */
+    getViewFrame(data) {
+        let frame = super.getViewFrame(data),
+            part  = data?.canvasId && this.graphWindows.get(data.canvasId)?.part;
+
+        return part ? {
+            ...frame,
+            height : part.height,
+            offsetX: frame.offsetX + part.x,
+            offsetY: frame.offsetY + part.y,
+            width  : part.width
+        } : frame
+    }
+
+    /**
      * @summary A scene behind several windows belongs to none of them: only its own name ends it, or a call without any.
      * @param {Object} [data]
      * @param {String} [data.canvasId]
@@ -221,15 +242,6 @@ class MultiWindowGraphScene extends GraphScene {
         let graphWindow = this.graphWindows.get(data?.canvasId);
 
         graphWindow ? graphWindow.pause() : super.pause()
-    }
-
-    /**
-     * @summary The node under a position of the picture, or of the window whose canvas the call names.
-     * @param {Object} data
-     * @returns {Number} The node's index, or `-1`
-     */
-    pick(data) {
-        return super.pick(this.toPicture(data))
     }
 
     /**

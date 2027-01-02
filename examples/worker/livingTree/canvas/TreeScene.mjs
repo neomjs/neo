@@ -416,6 +416,37 @@ class TreeScene extends MultiWindowGraphScene {
     }
 
     /**
+     * @summary Only the lights born by the current `time` are drawn and pickable, at their grown positions.
+     * Root file lights stay out, matching {@link #pick}, and born bough labels are exposed in `labels` at
+     * their current tip positions.
+     * @returns {{count: Number, kind: String, labels: Map<Number, Number[]>, positions: Float32Array, total: Number}|null}
+     * @protected
+     */
+    getDrawnPoints() {
+        let me            = this,
+            {scene, time} = me;
+
+        if (!scene) return null;
+
+        let born   = Math.round(time * scene.rows),
+            labels = new Map();
+
+        scene.ways?.forEach(({birth, points}, i) => {
+            if (time > birth) {
+                labels.set(scene.labels.nodes[i], TreeLayout.pointAt({points}, {along: (time - birth) / (1 - birth)}))
+            }
+        });
+
+        return {
+            count    : born,
+            kind     : 'nodes',
+            labels,
+            positions: born ? me.growPositions(born) : new Float32Array(0),
+            total    : scene.rows
+        }
+    }
+
+    /**
      * @summary Where the born rows are drawn right now. While the trunk is young it's thin, and its lights are closer to the middle: this
      * is what `grown()` of the shader does, and the two have to agree, or a click finds another light than the one under it.
      * @param {Number} born
@@ -547,30 +578,6 @@ class TreeScene extends MultiWindowGraphScene {
         gl.bindFramebuffer(gl.FRAMEBUFFER, target.buffer);
         gl.viewport(0, 0, target.width, target.height);
         gl.drawArrays(gl.TRIANGLES, 0, 3)
-    }
-
-    /**
-     * @summary The row under a position. Only what is born already can be found.
-     * @param {Object} data
-     * @returns {Number} The index of the row, or -1
-     */
-    pick(data) {
-        let me            = this,
-            {scene, time} = me,
-            {css}         = me.picture,
-            {x, y}        = me.toPicture(data),
-            // The rows are in the order of their births, and each takes the same moment
-            born          = scene ? Math.round(time * scene.rows) : 0;
-
-        return born ? me.constructor.pickNearest({
-            M        : me.matrix(false),
-            height   : css.height,
-            positions: me.growPositions(born),
-            radius   : me.pickRadius,
-            width    : css.width,
-            x        : x + (css.x ?? 0),
-            y        : y + (css.y ?? 0)
-        }) : -1
     }
 
     /**

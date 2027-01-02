@@ -177,6 +177,7 @@
  "Neo.calendar.view.week.plugin.EventResizable": "Neo.plugin.Resizable",
  "Neo.canvas.Base": "Neo.core.Base",
  "Neo.canvas.GraphScene": "Neo.canvas.Base",
+ "Neo.canvas.GraphSceneReader": "Neo.core.Base",
  "Neo.canvas.GraphSceneRegistry": "Neo.core.Base",
  "Neo.canvas.GraphWindow": "Neo.canvas.Base",
  "Neo.canvas.Header": "Neo.canvas.Base",

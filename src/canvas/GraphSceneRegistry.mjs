@@ -19,6 +19,21 @@ import MultiWindowGraphScene from './MultiWindowGraphScene.mjs';
  * @singleton
  */
 class GraphSceneRegistry extends Base {
+    /**
+     * Empty responses returned by {@link #read} when no live renderer exists for `canvasId`.
+     * @member {Object<String, Function>} emptyAnswers
+     * @protected
+     * @static
+     */
+    static emptyAnswers = {
+        describeScene: () => null,
+        findNodes    : () => ({matches: [], total: 0, truncated: false}),
+        flyTo        : () => ({moved: false, node: null}),
+        getNeighbours: data => ({depth: Number.isInteger(data?.depth) && data.depth >= 0 ? data.depth : 1, directed: false, neighbours: [], node: null, total: 0, truncated: false}),
+        getPath      : () => ({directed: false, found: false, from: null, length: 0, nodes: [], to: null}),
+        getViewState : () => null
+    }
+
     static config = {
         /**
          * @member {String} className='Neo.canvas.GraphSceneRegistry'
@@ -32,10 +47,15 @@ class GraphSceneRegistry extends Base {
         remote: {
             app: [
                 'clearGraph',
+                'describeScene',
+                'findNodes',
                 'fit',
                 'flyTo',
                 'frameScene',
+                'getNeighbours',
+                'getPath',
                 'getStats',
+                'getViewState',
                 'initGraph',
                 'isSupported',
                 'pause',
@@ -70,6 +90,12 @@ class GraphSceneRegistry extends Base {
      * @protected
      */
     instances = new Map()
+    /**
+     * Cached lazy-import promise for {@link Neo.canvas.GraphSceneReader}, populated on the first inspection query.
+     * @member {Promise<Neo.canvas.GraphSceneReader>|null} readerPromise=null
+     * @protected
+     */
+    readerPromise = null
 
     /**
      * @summary Clears GPU resources for `data.canvasId`, destroys its renderer instance, and removes it from the registry.
@@ -118,6 +144,15 @@ class GraphSceneRegistry extends Base {
     }
 
     /**
+     * @summary Returns a bounded (<= 4 KB) plain-JSON summary of `data.canvasId`, or `null` when unregistered.
+     * @param {Object} data Remote query payload
+     * @returns {Promise<Object|null>}
+     */
+    describeScene(data) {
+        return this.read('describeScene', data)
+    }
+
+    /**
      * @summary Destroys all registered renderer instances when the registry itself is destroyed.
      * @param {...*} args
      */
@@ -134,7 +169,17 @@ class GraphSceneRegistry extends Base {
     }
 
     /**
-     * @summary Frames the scene for `data.canvasId` and requests a redraw.
+     * @summary Searches `data.canvasId` by name, visible label, index, or cluster.
+     * @param {Object} data Remote query payload
+     * @returns {Promise<{matches: Object[], reason?: String, total: Number, truncated: Boolean}>}
+     */
+    findNodes(data) {
+        return this.read('findNodes', data)
+    }
+
+    /**
+     * @summary Resets camera framing for `data.canvasId` to fit the active scene (releasing `touched` and ending any
+     * active flight) and requests a redraw.
      * @param {Object} data
      * @param {String} data.canvasId
      */
@@ -142,18 +187,37 @@ class GraphSceneRegistry extends Base {
         let instance = this.getInstance(data);
 
         if (instance) {
+            instance.flightPlan     = null;
+            instance.camera.touched = false;
             instance.fit();
             instance.requestFrame()
         }
     }
 
     /**
-     * @summary Eases the camera of `data.canvasId` to a node index.
-     * @param {Object} data
-     * @param {String} data.canvasId
+     * @summary Eases the camera of `data.canvasId` to a drawn node index, or resolves a string name/visible label
+     * via the lazily loaded {@link Neo.canvas.GraphSceneReader}.
+     * @param {Object} data Remote flight payload
+     * @returns {{index?: Number, moved: Boolean, node?: Object|null, reason?: String}|Promise<Object>}
      */
     flyTo(data) {
-        this.getInstance(data)?.flyTo(data)
+        let me = this;
+
+        if (typeof data?.index === 'string' || typeof data?.name === 'string') {
+            return me.read('flyTo', data)
+        }
+
+        let instance = me.getInstance(data);
+
+        if (!instance?.scene || !Number.isInteger(data?.index) || data.index < 0 || data.index >= instance.scene.count) {
+            return {moved: false, node: null, reason: 'Target node index is out of range or no scene is loaded.'}
+        }
+
+        if (!instance.flyTo(data)) {
+            return {index: data.index, moved: false, node: null, reason: instance.getNotDrawnReason(data.index)}
+        }
+
+        return {index: data.index, moved: true}
     }
 
     /**
@@ -185,6 +249,24 @@ class GraphSceneRegistry extends Base {
     }
 
     /**
+     * @summary Returns read-only undirected neighbours for `data.canvasId`.
+     * @param {Object} data Remote query payload
+     * @returns {Promise<{candidates?: Object[], depth: Number, directed: Boolean, neighbours: Object[], node: Object|null, total: Number, truncated: Boolean}>}
+     */
+    getNeighbours(data) {
+        return this.read('getNeighbours', data)
+    }
+
+    /**
+     * @summary Returns the read-only undirected shortest path between `data.from` and `data.to` on `data.canvasId`.
+     * @param {Object} data Remote query payload
+     * @returns {Promise<{candidates?: Object, directed: Boolean, found: Boolean, from: Object|null, length: Number, nodes: Object[], to: Object|null, truncated?: Boolean}>}
+     */
+    getPath(data) {
+        return this.read('getPath', data)
+    }
+
+    /**
      * @summary Returns diagnostic stats for `data.canvasId`, or `null` when unregistered.
      * @param {Object} data
      * @param {String} data.canvasId
@@ -192,6 +274,15 @@ class GraphSceneRegistry extends Base {
      */
     getStats(data) {
         return this.getInstance(data)?.getStats() ?? null
+    }
+
+    /**
+     * @summary Returns a read-only viewport snapshot for `data.canvasId`, or `null` when unregistered.
+     * @param {Object} data Remote query payload
+     * @returns {Promise<Object|null>}
+     */
+    getViewState(data) {
+        return this.read('getViewState', data)
     }
 
     /**
@@ -240,6 +331,16 @@ class GraphSceneRegistry extends Base {
     }
 
     /**
+     * @summary Lazily imports {@link Neo.canvas.GraphSceneReader} on the first inspection query so apps that never
+     * inspect scenes pay zero import cost in the Canvas Worker.
+     * @returns {Promise<Neo.canvas.GraphSceneReader>}
+     * @protected
+     */
+    loadReader() {
+        return this.readerPromise ??= import('./GraphSceneReader.mjs').then(module => module.default)
+    }
+
+    /**
      * @summary Pauses the render loop for `data.canvasId`.
      * @param {Object} data
      * @param {String} data.canvasId
@@ -256,6 +357,28 @@ class GraphSceneRegistry extends Base {
      */
     pick(data) {
         return this.getInstance(data)?.pick(data) ?? -1
+    }
+
+    /**
+     * @summary Runs a lazily loaded {@link Neo.canvas.GraphSceneReader} query against `data.canvasId`,
+     * re-checking ownership and destruction state after the async import resolves.
+     * @param {String} method Reader method name
+     * @param {Object} data   Remote query payload
+     * @returns {Promise<*>}
+     * @protected
+     */
+    async read(method, data) {
+        let me       = this,
+            empty    = () => me.constructor.emptyAnswers[method](data),
+            instance = me.getInstance(data);
+
+        if (me.isDestroyed || !instance || instance.isDestroyed) return empty();
+
+        let reader = await me.loadReader();
+
+        if (me.isDestroyed || instance.isDestroyed || me.getInstance(data) !== instance) return empty();
+
+        return reader[method](instance, data)
     }
 
     /**
