@@ -1,61 +1,56 @@
-import DeskCoordinatorBase      from '../DeskCoordinatorBase.mjs';
+import Desk                     from '../../../src/app/Desk.mjs';
+import {isDescriptor}           from '../../../src/core/ConfigSymbols.mjs';
 import {DEFAULT_SETTINGS}       from './settings.mjs';
 import {PRESETS, matchPresetId} from './presets.mjs';
-
-const POPUP_SIZES = {
-    intake   : {height: 400, width: 520},
-    obstacle : {height: 380, width: 420},
-    telemetry: {height: 520, width: 560},
-    wake     : {height: 380, width: 420}
-};
 
 const DESK_ROLES = {
     intake: {
         badge     : 'Intake',
         hasCanvas : true,
+        height    : 400,
         isObstacle: true,
-        slot      : 0
+        slot      : 0,
+        width     : 520
     },
     obstacle: {
         badge          : 'Obstacle',
         defaultObstacle: {angle: 0, profile: '0012', shape: 'cylinder'},
         hasCanvas      : true,
+        height         : 380,
         isObstacle     : true,
-        slot           : 2
+        slot           : 2,
+        width          : 420
     },
     telemetry: {
         badge     : 'Telemetry',
         hasCanvas : false,
+        height    : 520,
         isObstacle: false,
-        slot      : 3
+        slot      : 3,
+        width     : 560
     },
     wake: {
         badge     : 'Wake Chamber',
         hasCanvas : true,
+        height    : 380,
         isObstacle: false,
-        slot      : 1
+        slot      : 1,
+        width     : 420
     }
 };
 
 /**
  * @summary SharedWorker coordinator mapping open Aether Tunnel OS windows into one continuous desktop wind tunnel.
  *
- * Extends {@link Neo.examples.worker.DeskCoordinatorBase} with CFD obstacle placement, detached Telemetry & Polar
+ * Extends {@link Neo.app.Desk} with CFD obstacle placement, detached Telemetry & Polar
  * window exclusion from the latched fluid domain, aerodynamic settings synchronization, live run recording, and
  * primary + per-window wake telemetry fan-out.
  *
  * @class Neo.examples.worker.aetherTunnel.DeskCoordinator
- * @extends Neo.examples.worker.DeskCoordinatorBase
+ * @extends Neo.app.Desk
  * @singleton
  */
-class DeskCoordinator extends DeskCoordinatorBase {
-    /**
-     * Canonical per-role metadata for Aether Tunnel Across-the-Desk windows.
-     * @member {Object} DESK_ROLES
-     * @static
-     */
-    static DESK_ROLES = DESK_ROLES
-
+class DeskCoordinator extends Desk {
     static config = {
         /**
          * @member {String} className='Neo.examples.worker.aetherTunnel.DeskCoordinator'
@@ -78,17 +73,22 @@ class DeskCoordinator extends DeskCoordinatorBase {
          */
         popupNamePrefix: 'aether-desk',
         /**
+         * Per-role metadata for Aether Tunnel Across-the-Desk windows.
+         * @member {Object} roles={[isDescriptor]: true, merge: 'deep', value: DESK_ROLES}
+         */
+        roles: {[isDescriptor]: true, merge: 'deep', value: DESK_ROLES},
+        /**
          * @member {Boolean} singleton=true
          * @protected
          */
-        singleton: true
+        singleton: true,
+        /**
+         * @member {Number} telemetryIntervalMs=125
+         * @protected
+         */
+        telemetryIntervalMs: 125
     }
 
-    /**
-     * Canonical per-role metadata for Aether Tunnel Across-the-Desk windows.
-     * @member {Object} DESK_ROLES
-     */
-    DESK_ROLES = DESK_ROLES
     /**
      * @member {Object|null} latestPrimaryTelemetry=null
      * @protected
@@ -153,7 +153,7 @@ class DeskCoordinator extends DeskCoordinatorBase {
 
         me.detectSameOrigin();
 
-        for (let entry of me.windows.values()) {
+        for (let entry of me.windows.getRange()) {
             if (!me.hasCanvasForEntry(entry)) {
                 continue
             }
@@ -207,7 +207,7 @@ class DeskCoordinator extends DeskCoordinatorBase {
                     spanX  : 0.17 * uw
                 })
             } else {
-                let obs = entry.obstacle || DESK_ROLES.obstacle.defaultObstacle;
+                let obs = entry.obstacle || me.roles.obstacle.defaultObstacle;
 
                 extraObs.push({
                     angle  : obs.angle ?? 0,
@@ -274,7 +274,7 @@ class DeskCoordinator extends DeskCoordinatorBase {
         let slot = Math.max(0, (spec?.slot || 1) - 1);
 
         return {
-            left: Math.round(baseX + outerW + me.popupGap + slot * (POPUP_SIZES.wake.width + me.popupGap) + offset),
+            left: Math.round(baseX + outerW + me.popupGap + slot * (me.getPopupSize('wake').width + me.popupGap) + offset),
             top : Math.max(0, Math.round(baseY + (outerH - size.height) * 0.5 + offset))
         }
     }
@@ -297,16 +297,6 @@ class DeskCoordinator extends DeskCoordinatorBase {
     }
 
     /**
-     * @summary Returns default popup `{height, width}` dimensions for an Aether Tunnel role.
-     * @param {String} role
-     * @returns {{height: Number, width: Number}}
-     * @protected
-     */
-    getPopupSize(role) {
-        return POPUP_SIZES[role] || POPUP_SIZES.wake
-    }
-
-    /**
      * @summary Updates a secondary obstacle window's shape (`'cylinder'` | `'airfoil'`) or tilt angle and syncs `DeskRenderer`.
      * @param {Object} data
      * @param {Number} [data.angleDelta]
@@ -321,7 +311,7 @@ class DeskCoordinator extends DeskCoordinatorBase {
             return
         }
 
-        let next = {...(entry.obstacle || DESK_ROLES.obstacle.defaultObstacle)};
+        let next = {...(entry.obstacle || me.roles.obstacle.defaultObstacle)};
 
         if (shape === 'cylinder' || shape === 'airfoil') {
             next.shape = shape
@@ -358,7 +348,7 @@ class DeskCoordinator extends DeskCoordinatorBase {
                 steps           : 0,
                 viewRect        : null,
                 wakeMetrics     : null,
-                windowCount     : me.windows.size
+                windowCount     : me.windows.count
             })
         }
     }
@@ -385,7 +375,7 @@ class DeskCoordinator extends DeskCoordinatorBase {
             return
         }
 
-        for (let other of me.windows.values()) {
+        for (let other of me.windows.getRange()) {
             if (other.polarCanvas?.renderer) {
                 other.polarCanvas.renderer.clearGraph({...payload, windowId: other.windowId});
                 return
@@ -408,7 +398,7 @@ class DeskCoordinator extends DeskCoordinatorBase {
         let me      = this,
             carrier = me.getCarrierWindow();
 
-        if (!carrier?.canvas?.renderer || me.windows.size === 0) {
+        if (!carrier?.canvas?.renderer || me.windows.count === 0) {
             return
         }
 
@@ -434,7 +424,7 @@ class DeskCoordinator extends DeskCoordinatorBase {
                 ? me.latestPrimaryTelemetry
                 : null;
 
-        for (let entry of me.windows.values()) {
+        for (let entry of me.windows.getRange()) {
             entry.onTelemetry?.({
                 fallback        : Boolean(packet.fallback),
                 fps             : Number.isFinite(packet.fps) ? packet.fps : 0,
@@ -446,7 +436,7 @@ class DeskCoordinator extends DeskCoordinatorBase {
                 steps           : packet.steps || 0,
                 viewRect        : entry.viewRect,
                 wakeMetrics     : packet.windowMetrics?.[entry.windowId] || null,
-                windowCount     : me.windows.size
+                windowCount     : me.windows.count
             })
         }
     }
@@ -489,7 +479,7 @@ class DeskCoordinator extends DeskCoordinatorBase {
 
         benchGrid?.store?.recordSnapshot?.(snapshot);
 
-        for (let entry of me.windows.values()) {
+        for (let entry of me.windows.getRange()) {
             entry.onRunRecorded?.(snapshot)
         }
 

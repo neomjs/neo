@@ -518,7 +518,7 @@ class DeskWindow extends Container {
     onExitDeskClick() {
         let me = this;
 
-        DeskCoordinator.closeAllPopups(me.windowId);
+        DeskCoordinator.close(me.windowId);
         me.fire('exitDesk', {windowId: me.windowId})
     }
 
@@ -663,10 +663,10 @@ class DeskWindow extends Container {
         let me    = this,
             theme = me.up('viewport')?.theme || 'neo-theme-neo-dark';
 
-        DeskCoordinator.openDeskWindow({
-            openerWindowId: me.windowId,
-            role          : component.spawnRole || 'wake',
-            theme
+        DeskCoordinator.open({
+            role    : component.spawnRole || 'wake',
+            theme,
+            windowId: me.windowId
         })
     }
 

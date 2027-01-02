@@ -73,7 +73,7 @@ test.describe('Neo.examples.worker.livingTree.DeskCoordinator', () => {
     });
 
     test.afterEach(() => {
-        [...DeskCoordinator.windows.keys()].forEach(windowId => DeskCoordinator.unregisterWindow(windowId));
+        [...DeskCoordinator.windows.getRange()].forEach(entry => DeskCoordinator.unregisterWindow(entry.windowId));
         seen.forEach(windowId => WindowManager.unregister(windowId));
         seen.clear();
         Object.assign(DeskCoordinator, {frame: null, isPlanted: false, isWaiting: false, seats: '', worldRect: null});

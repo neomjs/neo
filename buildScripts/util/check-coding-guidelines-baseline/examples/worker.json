@@ -1,6 +1,6 @@
 {
   "examples/worker/aetherTunnel/DeskCoordinator.mjs": {
-    "no-screaming-snake-case": ["DESK_ROLES","DeskCoordinator.DESK_ROLES","DeskCoordinator.DESK_ROLES","POPUP_SIZES"]
+    "no-screaming-snake-case": ["DESK_ROLES"]
   },
   "examples/worker/aetherTunnel/TelemetryGrid.mjs": {
     "no-screaming-snake-case": ["OBSTACLE_LABELS"]
@@ -54,7 +54,7 @@
     "no-screaming-snake-case": ["HIT_RADIUS_PX"]
   },
   "examples/worker/resonanceTable/DeskCoordinator.mjs": {
-    "no-screaming-snake-case": ["DESK_ROLES","DeskCoordinator.DESK_ROLES","DeskCoordinator.DESK_ROLES","POPUP_SIZE"]
+    "no-screaming-snake-case": ["DESK_ROLES"]
   },
   "examples/worker/resonanceTable/DeskWindow.mjs": {
     "no-screaming-snake-case": ["ROLE_BUTTONS"]

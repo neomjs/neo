@@ -148,8 +148,8 @@ function createCpuGlStub() {
  * @summary Resets `DeskCoordinator` and `DeskRenderer` singleton state cleanly between tests.
  */
 function resetSingletons() {
-    for (let id of Array.from(DeskCoordinator.windows.keys())) {
-        DeskCoordinator.unregisterWindow(id)
+    for (let entry of DeskCoordinator.windows.getRange()) {
+        DeskCoordinator.unregisterWindow(entry.windowId)
     }
 
     if (DeskCoordinator.telemetryTimer !== null) {
@@ -187,9 +187,9 @@ test.describe('Resonance Table — Across the Desk multi-window wave propagation
         };
 
         try {
-            await DeskCoordinator.openDeskWindow({openerWindowId: 'win-1', role: 'slit',       theme: 'neo-theme-neo-dark'});
-            await DeskCoordinator.openDeskWindow({openerWindowId: 'win-1', role: 'lens',       theme: 'neo-theme-neo-light'});
-            await DeskCoordinator.openDeskWindow({openerWindowId: 'win-1', role: 'hydrophone', theme: 'neo-theme-neo-dark'});
+            await DeskCoordinator.open({windowId: 'win-1', role: 'slit',       theme: 'neo-theme-neo-dark'});
+            await DeskCoordinator.open({windowId: 'win-1', role: 'lens',       theme: 'neo-theme-neo-light'});
+            await DeskCoordinator.open({windowId: 'win-1', role: 'hydrophone', theme: 'neo-theme-neo-dark'});
 
             expect(opened).toHaveLength(3);
             expect(opened[0].url).toBe('./index.html?desk=slit&owner=win-1&theme=dark');
@@ -199,7 +199,7 @@ test.describe('Resonance Table — Across the Desk multi-window wave propagation
             expect(opened[2].windowFeatures).toContain('left=1048');
             expect(DeskCoordinator.spawnedWindowNames.size).toBe(3);
 
-            DeskCoordinator.closeAllPopups('win-1');
+            DeskCoordinator.close('win-1');
 
             expect(closed).toHaveLength(1);
             expect(closed[0].windowId).toBe('win-1');
@@ -373,18 +373,18 @@ test.describe('Resonance Table — Across the Desk multi-window wave propagation
                 windowId  : 'close-slit'
             });
 
-            expect(DeskCoordinator.windows.size).toBe(2);
+            expect(DeskCoordinator.windows.count).toBe(2);
             expect(DeskCoordinator.telemetryTimer).not.toBeNull();
 
             // Simulate popup close disconnect event.
             DeskCoordinator.onWindowDisconnect({windowId: 'close-slit'});
 
-            expect(DeskCoordinator.windows.size).toBe(1);
+            expect(DeskCoordinator.windows.count).toBe(1);
             expect(clearCalls).toEqual([{canvasId: 'c-close-slit', via: 'primary', windowId: 'close-src'}]);
 
             // Close the primary window too: timer and worldRect clean up completely.
             DeskCoordinator.unregisterWindow('close-src');
-            expect(DeskCoordinator.windows.size).toBe(0);
+            expect(DeskCoordinator.windows.count).toBe(0);
             expect(DeskCoordinator.telemetryTimer).toBeNull();
             expect(DeskCoordinator.worldRect).toBeNull();
 
@@ -852,9 +852,9 @@ test.describe('Resonance Table — Across the Desk multi-window wave propagation
         };
 
         try {
-            const pendingOpen = DeskCoordinator.openDeskWindow({openerWindowId: 'win-1', role: 'lens', theme: 'neo-theme-neo-dark'});
+            const pendingOpen = DeskCoordinator.open({windowId: 'win-1', role: 'lens', theme: 'neo-theme-neo-dark'});
 
-            DeskCoordinator.closeAllPopups('win-1');
+            DeskCoordinator.close('win-1');
             resolveData({outerWidth: 520, screenLeft: 100, screenTop: 80});
 
             expect(await pendingOpen).toBeNull();
@@ -868,7 +868,7 @@ test.describe('Resonance Table — Across the Desk multi-window wave propagation
                 windowOpen   : async data => { opened.push(data); return false }
             };
 
-            const refused = await DeskCoordinator.openDeskWindow({openerWindowId: 'win-1', role: 'slit', theme: 'neo-theme-neo-dark'});
+            const refused = await DeskCoordinator.open({windowId: 'win-1', role: 'slit', theme: 'neo-theme-neo-dark'});
             expect(refused).toBeNull();
             expect(opened).toHaveLength(1);
             expect(DeskCoordinator.spawnedWindowNames.size).toBe(0);
@@ -886,10 +886,10 @@ test.describe('Resonance Table — Across the Desk multi-window wave propagation
                 })
             };
 
-            const lateOpen = DeskCoordinator.openDeskWindow({openerWindowId: 'win-1', role: 'hydrophone', theme: 'neo-theme-neo-dark'});
+            const lateOpen = DeskCoordinator.open({windowId: 'win-1', role: 'hydrophone', theme: 'neo-theme-neo-dark'});
             await expect.poll(() => Boolean(resolveOpen), {timeout: 2000}).toBe(true);
 
-            DeskCoordinator.closeAllPopups('win-1');
+            DeskCoordinator.close('win-1');
             resolveOpen(true);
 
             expect(await lateOpen).toBeNull();
@@ -920,7 +920,7 @@ test.describe('Resonance Table — Across the Desk multi-window wave propagation
         try {
             solver.setup({compileProgram: () => ({}), forceCpu: true, gl, gridH: grid.gridH, gridW: grid.gridW});
 
-            const baseSlit = {...DeskCoordinator.DESK_ROLES.slit.element, id: 'wide-slit', y: 500};
+            const baseSlit = {...DeskCoordinator.roles.slit.element, id: 'wide-slit', y: 500};
 
             // Sweep across a full horizontal cell pitch (19.2 px) starting at exact between-cell x=3840.
             for (let x = 3840; x <= 3860; x += 2) {

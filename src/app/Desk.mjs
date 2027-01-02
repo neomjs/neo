@@ -1,26 +1,45 @@
-import Base          from '../../src/core/Base.mjs';
-import WindowManager from '../../src/manager/Window.mjs';
+import Base           from '../core/Base.mjs';
+import Collection     from '../collection/Base.mjs';
+import WindowManager  from '../manager/Window.mjs';
+import {isDescriptor} from '../core/ConfigSymbols.mjs';
 
 /**
- * @summary Shared SharedWorker desk coordinator base for multi-window Across-the-Desk worker examples.
+ * @summary The windows of one app and where each of them lies on the desktop.
  *
  * Centralizes cross-window desktop geometry tracking (`Neo.manager.Window` + `WindowPosition`), canvas
  * DOM offset reconciliation, Wayland / headless same-origin virtual-offset staggering, latched desktop
  * world bounding-box calculation, generation-fenced popup spawning and teardown, surviving-carrier
- * dispatch, and telemetry polling lifecycle so concrete examples supply only domain-specific roles,
- * payload assembly, and telemetry fan-out.
+ * dispatch, and telemetry polling lifecycle so an app supplies only its roles, payload assembly, and
+ * polling fan-out.
  *
- * @class Neo.examples.worker.DeskCoordinatorBase
+ * @example
+ * import Desk from './node_modules/neo.mjs/src/app/Desk.mjs';
+ *
+ * const desk = Neo.create(Desk, {roles: {main: {height: 400, slot: 0, width: 520}}});
+ * desk.on('change', () => draw(desk.worldRect));
+ * desk.windows.on('mutate', ({addedItems, removedItems}) => {});
+ * await desk.registerWindow({windowId: 'main', role: 'main', isPrimary: true, canvas});
+ * desk.setOwnerViewport(viewport);
+ * await desk.open({role: 'side', windowId: viewport.windowId});
+ * desk.getViewRect('main');
+ * desk.close(viewport.windowId);
+ *
+ * @class Neo.app.Desk
  * @extends Neo.core.Base
- * @abstract
  */
-class DeskCoordinatorBase extends Base {
+class Desk extends Base {
+    /**
+     * @member {Boolean} observable=true Enables the `change` event for rectangle updates.
+     * @static
+     */
+    static observable = true
+
     static config = {
         /**
-         * @member {String} className='Neo.examples.worker.DeskCoordinatorBase'
+         * @member {String} className='Neo.app.Desk'
          * @protected
          */
-        className: 'Neo.examples.worker.DeskCoordinatorBase',
+        className: 'Neo.app.Desk',
         /**
          * Fallback window role used when an unknown role key is requested.
          * @member {String} defaultRole='window'
@@ -88,19 +107,36 @@ class DeskCoordinatorBase extends Base {
          */
         repeatPopupOffset: 36,
         /**
+         * Per-role window metadata (`{name: {hasCanvas, height, slot, width}}`); subclasses and instances add roles without repeating the others.
+         * @member {Object} roles_={[isDescriptor]: true, merge: 'deep', value: {window: {hasCanvas: true, height: 360, slot: 1, width: 360}}}
+         * @reactive
+         */
+        roles_: {
+            [isDescriptor]: true,
+            merge         : 'deep',
+            value         : {
+                window: {hasCanvas: true, height: 360, slot: 1, width: 360}
+            }
+        },
+        /**
          * Shrink ratio threshold above which an oversized latched `worldRect` re-tightens.
          * @member {Number} shrinkFactor=1.6
          * @protected
          */
         shrinkFactor: 1.6,
         /**
-         * Polling cadence in milliseconds for `pollTelemetry()`.
-         * @member {Number} telemetryIntervalMs=125
+         * Polling cadence in milliseconds for `pollTelemetry()`; the base class polls nothing on its own.
+         * @member {Number} telemetryIntervalMs=0
          * @protected
          */
-        telemetryIntervalMs: 125
+        telemetryIntervalMs: 0
     }
 
+    /**
+     * @member {Boolean} changeScheduled=false
+     * @protected
+     */
+    changeScheduled = false
     /**
      * @member {Number} nextPopupSeq=0
      * @protected
@@ -148,16 +184,16 @@ class DeskCoordinatorBase extends Base {
      */
     theme = 'dark'
     /**
-     * @member {Map<String, Object>} windows
+     * @member {Neo.collection.Base|null} windows=null
      */
-    windows = new Map()
+    windows = null
     /**
      * @member {Object|null} worldRect=null
      */
     worldRect = null
 
     /**
-     * @summary Wires global window-position and worker-disconnect listeners once for the SharedWorker lifetime.
+     * @summary Wires window-position and worker-disconnect listeners once and creates the owned `windows` collection.
      * @param {Object} config
      */
     construct(config) {
@@ -165,6 +201,8 @@ class DeskCoordinatorBase extends Base {
 
         let me = this;
 
+        me.windows = Neo.create(Collection, {autoSort: false, keyProperty: 'windowId'});
+        me.windows.on('mutate', me.onWindowsMutate, me);
         WindowManager.on('positionchange', me.onWindowPositionChange, me);
         Neo.currentWorker?.on('disconnect', me.onWindowDisconnect, me)
     }
@@ -175,14 +213,27 @@ class DeskCoordinatorBase extends Base {
      * @protected
      */
     buildDeskState() {
-        return {surfaces: [], worldRect: this.defaultWorldRect}
+        let me       = this,
+            surfaces = [];
+
+        me.detectSameOrigin();
+
+        for (let entry of me.windows.getRange()) {
+            if (me.hasCanvasForEntry(entry)) {
+                entry.viewRect = me.computeViewRect(entry);
+
+                surfaces.push({canvasId: entry.canvasId, dpr: entry.dpr, viewRect: entry.viewRect, windowId: entry.windowId})
+            }
+        }
+
+        return {surfaces, worldRect: me.resolveLatchedWorldRect(surfaces)}
     }
 
     /**
      * @summary Invalidates pending popup opens and closes all confirmed desk popups owned by this session.
-     * @param {String} openerWindowId
+     * @param {String} [windowId=this.ownerWindowId] Opener window id.
      */
-    closeAllPopups(openerWindowId) {
+    close(windowId=this.ownerWindowId) {
         let me    = this,
             names = Array.from(me.spawnedWindowNames);
 
@@ -191,7 +242,7 @@ class DeskCoordinatorBase extends Base {
         me.pendingRoleCounts.clear();
 
         if (names.length && typeof Neo.Main?.windowClose === 'function') {
-            Neo.Main.windowClose({names, windowId: openerWindowId})
+            Neo.Main.windowClose({names, windowId})
         }
     }
 
@@ -250,7 +301,7 @@ class DeskCoordinatorBase extends Base {
         let me    = this,
             count = me.pendingRoleCounts.get(role) || 0;
 
-        for (let entry of me.windows.values()) {
+        for (let entry of me.windows.getRange()) {
             if (entry.role === role) {
                 count++
             }
@@ -260,7 +311,7 @@ class DeskCoordinatorBase extends Base {
     }
 
     /**
-     * @summary Builds the coordinator entry record stored in `windows` during `registerWindow()`.
+     * @summary Builds the desk entry record stored in `windows` during `registerWindow()`.
      * @param {Object} data
      * @returns {Object}
      * @protected
@@ -283,12 +334,31 @@ class DeskCoordinatorBase extends Base {
     }
 
     /**
+     * @summary Releases the desk's document and worker listeners, polling timer, and owned window collection.
+     * @param {...*} args
+     */
+    destroy(...args) {
+        let me = this;
+
+        WindowManager.un('positionchange', me.onWindowPositionChange, me);
+        Neo.currentWorker?.un('disconnect', me.onWindowDisconnect, me);
+
+        if (me.telemetryTimer !== null) {
+            clearInterval(me.telemetryTimer);
+            me.telemetryTimer = null
+        }
+
+        me.windows?.destroy();
+        super.destroy(...args)
+    }
+
+    /**
      * @summary Detects Wayland / headless same-origin reporting across canvas windows, staggers horizontal auto-offsets, and clears them once real origins diverge.
      * @protected
      */
     detectSameOrigin() {
         let me               = this,
-            entries          = Array.from(me.windows.values()).filter(entry => me.hasCanvasForEntry(entry)),
+            entries          = Array.from(me.windows.getRange()).filter(entry => me.hasCanvasForEntry(entry)),
             clearAutoOffsets = () => {
                 for (let entry of entries) {
                     if (!entry.virtualOffsetManual && (entry.virtualOffset.x !== 0 || entry.virtualOffset.y !== 0)) {
@@ -360,7 +430,7 @@ class DeskCoordinatorBase extends Base {
             }
         }
 
-        for (let entry of me.windows.values()) {
+        for (let entry of me.windows.getRange()) {
             if (entry.canvas?.renderer) {
                 return entry
             }
@@ -399,7 +469,26 @@ class DeskCoordinatorBase extends Base {
      * @protected
      */
     getPopupSize(role) {
-        return {height: 360, width: 360}
+        let spec = this.getRoleSpec(role);
+
+        return {
+            height: spec.height ?? 360,
+            width : spec.width  ?? 360
+        }
+    }
+
+    /**
+     * @summary Returns the URL of a new desk popup window.
+     * @param {Object} data
+     * @param {String} data.ownerId Opening window id.
+     * @param {String} data.role Role of the new window.
+     * @param {String} [data.theme='neo-theme-neo-dark'] Active theme of the opener.
+     * @returns {String}
+     */
+    getPopupUrl({ownerId, role, theme='neo-theme-neo-dark'}) {
+        let themeParam = this.formatThemeParam(theme);
+
+        return `./index.html?desk=${encodeURIComponent(role)}&owner=${encodeURIComponent(ownerId)}&theme=${encodeURIComponent(themeParam)}`
     }
 
     /**
@@ -410,11 +499,22 @@ class DeskCoordinatorBase extends Base {
     getRoleSpec(role) {
         let me = this;
 
-        return me.DESK_ROLES?.[role] || me.DESK_ROLES?.[me.defaultRole] || {hasCanvas: true, slot: 1}
+        return me.roles?.[role] || me.roles?.[me.defaultRole] || me.roles?.window || {hasCanvas: true, height: 360, slot: 1, width: 360}
     }
 
     /**
-     * @summary Returns a shallow snapshot of a registered window's coordinator entry.
+     * @summary Returns a registered window's desktop CSS-pixel rectangle.
+     * @param {String} windowId
+     * @returns {{height: Number, width: Number, x: Number, y: Number}|null}
+     */
+    getViewRect(windowId) {
+        let entry = this.windows.get(windowId);
+
+        return entry ? this.computeViewRect(entry) : null
+    }
+
+    /**
+     * @summary Returns a shallow snapshot of a registered window's desk entry.
      * @param {String} windowId
      * @returns {Object|null}
      */
@@ -455,6 +555,7 @@ class DeskCoordinatorBase extends Base {
             y: (entry.virtualOffset?.y || 0) + dy
         };
 
+        me.scheduleChange();
         me.sync()
     }
 
@@ -465,7 +566,7 @@ class DeskCoordinatorBase extends Base {
      * @protected
      */
     onWindowDisconnect({windowId}) {
-        if (windowId && this.windows.has(windowId)) {
+        if (windowId && this.windows.get(windowId)) {
             this.unregisterWindow(windowId)
         }
     }
@@ -491,6 +592,8 @@ class DeskCoordinatorBase extends Base {
             x     : win.innerRect.x,
             y     : win.innerRect.y
         };
+
+        me.scheduleChange();
 
         if (me.hasCanvasForEntry(entry)) {
             me.sync()
@@ -518,14 +621,72 @@ class DeskCoordinatorBase extends Base {
     onWindowUnregistered(entry, carrier) {}
 
     /**
+     * @summary Runs registration, teardown, polling and geometry updates from the `windows` collection's `mutate` event.
+     * @param {Object}   data
+     * @param {Object[]} [data.addedItems=[]]
+     * @param {Object[]} [data.removedItems=[]]
+     * @protected
+     */
+    onWindowsMutate({addedItems=[], removedItems=[]}={}) {
+        let me = this;
+
+        addedItems   = addedItems   || [];
+        removedItems = removedItems || [];
+
+        for (let entry of addedItems) {
+            me.updatePolling();
+            me.scheduleChange()
+        }
+
+        for (let entry of removedItems) {
+            let windowId = entry.windowId,
+                carrier;
+
+            if (me.ownerWindowId === windowId) {
+                me.ownerViewport = null;
+                me.ownerWindowId = null
+            }
+
+            carrier = me.getCarrierWindow();
+
+            if (entry.canvasId) {
+                if (carrier?.canvas?.renderer) {
+                    carrier.canvas.renderer.clearGraph({
+                        canvasId: entry.canvasId,
+                        windowId: carrier.windowId
+                    })
+                } else if (entry.canvas?.renderer) {
+                    try {
+                        entry.canvas.renderer.clearGraph({canvasId: entry.canvasId, windowId})
+                    } catch { /* closing port already disconnected */ }
+                }
+            }
+
+            me.onWindowUnregistered(entry, carrier);
+
+            if (!carrier) {
+                me.worldRect = null
+            }
+
+            me.updatePolling();
+
+            if (carrier && me.hasCanvasForEntry(entry)) {
+                me.sync()
+            }
+
+            me.scheduleChange()
+        }
+    }
+
+    /**
      * @summary Spawns a new Across-the-Desk OS popup window sharing the same workers, guarded by an open generation fence.
      * @param {Object} data
-     * @param {String} data.openerWindowId
-     * @param {String} [data.role]
+     * @param {String} [data.role=this.defaultRole]
      * @param {String} [data.theme='neo-theme-neo-dark']
+     * @param {String} data.windowId Opener window id.
      * @returns {Promise<String|null>}
      */
-    async openDeskWindow({openerWindowId, role=this.defaultRole, theme='neo-theme-neo-dark'}) {
+    async open({role=this.defaultRole, theme='neo-theme-neo-dark', windowId}={}) {
         let me          = this,
             gen         = me.openGeneration,
             spec        = me.getRoleSpec(role),
@@ -550,9 +711,9 @@ class DeskCoordinatorBase extends Base {
             }
         };
 
-        if (typeof Neo.Main?.getWindowData === 'function' && openerWindowId) {
+        if (typeof Neo.Main?.getWindowData === 'function' && windowId) {
             try {
-                let data = await Neo.Main.getWindowData({windowId: openerWindowId});
+                let data = await Neo.Main.getWindowData({windowId});
 
                 if (typeof data?.screenLeft === 'number') baseX = data.screenLeft;
                 if (typeof data?.screenTop  === 'number') baseY = data.screenTop;
@@ -567,8 +728,7 @@ class DeskCoordinatorBase extends Base {
         }
 
         let {left, top} = me.computePopupCoords({baseX, baseY, outerH, outerW, repeatIndex, role, seq, size, spec}),
-            themeParam  = me.formatThemeParam(theme),
-            url         = `./index.html?desk=${encodeURIComponent(role)}&owner=${encodeURIComponent(openerWindowId)}&theme=${encodeURIComponent(themeParam)}`,
+            url         = me.getPopupUrl({ownerId: windowId, role, theme}),
             features    = `height=${size.height},left=${left},popup=yes,top=${top},width=${size.width}`,
             opened;
 
@@ -576,7 +736,7 @@ class DeskCoordinatorBase extends Base {
             opened = await Neo.Main.windowOpen({
                 url,
                 windowFeatures: features,
-                windowId      : openerWindowId,
+                windowId,
                 windowName    : winName
             })
         } catch {
@@ -592,7 +752,7 @@ class DeskCoordinatorBase extends Base {
         if (me.openGeneration !== gen) {
             releasePending();
             if (typeof Neo.Main?.windowClose === 'function') {
-                Neo.Main.windowClose({names: [winName], windowId: openerWindowId})
+                Neo.Main.windowClose({names: [winName], windowId})
             }
             return null
         }
@@ -602,26 +762,29 @@ class DeskCoordinatorBase extends Base {
     }
 
     /**
-     * @summary Polls live desk telemetry from `DeskRenderer`; subclasses override with domain fan-out.
+     * @summary Polls live desk telemetry; subclasses override with domain fan-out.
      * @returns {Promise<void>}
      * @protected
      */
     async pollTelemetry() {}
 
     /**
-     * @summary Registers a mounted desk window, arms `WindowPosition` tracking, starts polling, and invokes `onWindowRegistered()`.
+     * @summary Registers a mounted desk window, arms `WindowPosition` tracking, and invokes `onWindowRegistered()` through the windows collection.
      * @param {Object} data
      * @returns {Promise<Object>}
      */
     async registerWindow(data) {
         let me       = this,
             role     = data.role || me.defaultRole,
-            spec     = me.getRoleSpec(role),
             fallback = me.getPopupSize(role),
             win      = WindowManager.get(data.windowId),
             rect     = win?.innerRect
                 ? {height: win.innerRect.height, width: win.innerRect.width, x: win.innerRect.x, y: win.innerRect.y}
                 : {height: fallback.height, width: fallback.width, x: 0, y: 0};
+
+        if (me.windows.get(data.windowId)) {
+            me.unregisterWindow(data.windowId)
+        }
 
         if (data.isPrimary) {
             me.ownerWindowId = data.windowId
@@ -635,11 +798,10 @@ class DeskCoordinatorBase extends Base {
             }
         }
 
-        let entry = me.createWindowEntry({...data, innerRect: rect, role, spec});
+        let entry     = me.createWindowEntry({...data, innerRect: rect, role, spec: me.getRoleSpec(role)}),
+            hasCanvas = me.hasCanvasForEntry(entry);
 
-        me.windows.set(data.windowId, entry);
-
-        if (me.hasCanvasForEntry(entry)) {
+        if (hasCanvas) {
             try {
                 let addon = Neo.main?.addon?.WindowPosition || await Neo.currentWorker?.getAddon?.('WindowPosition', data.windowId);
 
@@ -647,10 +809,7 @@ class DeskCoordinatorBase extends Base {
             } catch { /* test / non-addon environment */ }
         }
 
-        if (me.telemetryIntervalMs > 0 && me.telemetryTimer === null && me.getCarrierWindow()) {
-            me.telemetryTimer = setInterval(() => me.pollTelemetry(), me.telemetryIntervalMs)
-        }
-
+        me.windows.add(entry);
         me.onWindowRegistered(entry, data);
         return entry
     }
@@ -705,7 +864,30 @@ class DeskCoordinatorBase extends Base {
         };
 
         me.worldRect = next;
+        me.scheduleChange();
         return next
+    }
+
+    /**
+     * @summary Coalesces rectangle changes into one `change` event per task.
+     * @protected
+     */
+    scheduleChange() {
+        let me = this;
+
+        if (me.changeScheduled || me.isDestroyed) {
+            return
+        }
+
+        me.changeScheduled = true;
+
+        queueMicrotask(() => {
+            me.changeScheduled = false;
+
+            if (!me.isDestroyed) {
+                me.fire('change', {desk: me, worldRect: me.worldRect})
+            }
+        })
     }
 
     /**
@@ -713,10 +895,12 @@ class DeskCoordinatorBase extends Base {
      * @param {Neo.container.Viewport|null} viewport
      */
     setOwnerViewport(viewport) {
-        this.ownerViewport = viewport || null;
+        let me = this;
+
+        me.ownerViewport = viewport || null;
 
         if (viewport?.windowId) {
-            this.ownerWindowId = viewport.windowId
+            me.ownerWindowId = viewport.windowId
         }
     }
 
@@ -742,7 +926,7 @@ class DeskCoordinatorBase extends Base {
         let me      = this,
             carrier = me.getCarrierWindow();
 
-        if (!carrier?.canvas?.renderer || me.windows.size === 0) {
+        if (!carrier?.canvas?.renderer || me.windows.count === 0) {
             return
         }
 
@@ -756,7 +940,7 @@ class DeskCoordinatorBase extends Base {
     }
 
     /**
-     * @summary Unregisters a closing desk window, evicts its canvas surface via a surviving carrier, and stops polling once no carrier remains.
+     * @summary Unregisters a closing desk window; the `windows` mutation evicts its surface and updates polling.
      * @param {String} windowId
      */
     unregisterWindow(windowId) {
@@ -767,44 +951,7 @@ class DeskCoordinatorBase extends Base {
             return
         }
 
-        me.windows.delete(windowId);
-
-        if (me.ownerWindowId === windowId) {
-            me.ownerViewport = null;
-            me.ownerWindowId = null
-        }
-
-        let carrier = me.getCarrierWindow();
-
-        if (entry.canvasId) {
-            if (carrier?.canvas?.renderer) {
-                carrier.canvas.renderer.clearGraph({
-                    canvasId: entry.canvasId,
-                    windowId: carrier.windowId
-                })
-            } else if (entry.canvas?.renderer) {
-                try {
-                    entry.canvas.renderer.clearGraph({canvasId: entry.canvasId, windowId})
-                } catch { /* closing port already disconnected */ }
-            }
-        }
-
-        me.onWindowUnregistered(entry, carrier);
-
-        if (!carrier) {
-            me.worldRect = null;
-
-            if (me.telemetryTimer !== null) {
-                clearInterval(me.telemetryTimer);
-                me.telemetryTimer = null
-            }
-
-            return
-        }
-
-        if (me.hasCanvasForEntry(entry)) {
-            me.sync()
-        }
+        me.windows.remove(windowId)
     }
 
     /**
@@ -828,8 +975,32 @@ class DeskCoordinatorBase extends Base {
             entry.dpr = dpr
         }
 
+        me.scheduleChange();
         me.sync()
+    }
+
+    /**
+     * @summary Starts or stops telemetry polling whenever a positive `telemetryIntervalMs` meets a surviving carrier window.
+     * @protected
+     */
+    updatePolling() {
+        let me         = this,
+            shouldPoll = me.telemetryIntervalMs > 0 && Boolean(me.getCarrierWindow());
+
+        if (shouldPoll && me.telemetryTimer === null) {
+            me.telemetryTimer = setInterval(() => me.pollTelemetry(), me.telemetryIntervalMs)
+        } else if (!shouldPoll && me.telemetryTimer !== null) {
+            clearInterval(me.telemetryTimer);
+            me.telemetryTimer = null
+        }
     }
 }
 
-export default Neo.setupClass(DeskCoordinatorBase);
+/**
+ * @event change
+ * @param {Object} data
+ * @param {Neo.app.Desk} data.desk The desk whose window rectangles changed.
+ * @param {Object|null} data.worldRect The current latched desktop bounding box.
+ */
+
+export default Neo.setupClass(Desk);

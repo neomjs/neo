@@ -27,8 +27,8 @@ import WindowManager   from '../../../../../src/manager/Window.mjs';
 import {PRESETS}       from '../../../../../examples/worker/aetherTunnel/presets.mjs';
 
 function resetCoordinator() {
-    for (let winId of Array.from(DeskCoordinator.windows.keys())) {
-        DeskCoordinator.unregisterWindow(winId)
+    for (let entry of DeskCoordinator.windows.getRange()) {
+        DeskCoordinator.unregisterWindow(entry.windowId)
     }
 
     if (DeskCoordinator.telemetryTimer !== null) {
@@ -495,8 +495,8 @@ test.describe('Aether Tunnel Across the Desk — unit physics, coordinator, mult
             Neo.Main.windowOpen    = async ({windowFeatures}) => { openedFeatures.push(windowFeatures); return true };
             Neo.Main.windowClose   = () => {};
 
-            await DeskCoordinator.openDeskWindow({openerWindowId: 'w-1', role: 'wake', theme: 'neo-theme-neo-dark'});
-            await DeskCoordinator.openDeskWindow({openerWindowId: 'w-1', role: 'wake', theme: 'neo-theme-neo-dark'});
+            await DeskCoordinator.open({windowId: 'w-1', role: 'wake', theme: 'neo-theme-neo-dark'});
+            await DeskCoordinator.open({windowId: 'w-1', role: 'wake', theme: 'neo-theme-neo-dark'});
 
             expect(openedFeatures).toHaveLength(2);
             expect(openedFeatures[0]).toContain('left=1336');
@@ -652,10 +652,10 @@ test.describe('Aether Tunnel Across the Desk — unit physics, coordinator, mult
             });
             Neo.Main.windowClose   = ({names}) => closedNames.push(...names);
 
-            const pendingOpen = DeskCoordinator.openDeskWindow({openerWindowId: 'w-intake', role: 'obstacle', theme: 'neo-theme-neo-dark'});
+            const pendingOpen = DeskCoordinator.open({windowId: 'w-intake', role: 'obstacle', theme: 'neo-theme-neo-dark'});
 
             await new Promise(resolve => setTimeout(resolve, 10));
-            DeskCoordinator.closeAllPopups('w-intake');
+            DeskCoordinator.close('w-intake');
             openResolver(true);
 
             expect(await pendingOpen).toBeNull();
@@ -664,7 +664,7 @@ test.describe('Aether Tunnel Across the Desk — unit physics, coordinator, mult
             // AC-4: Closing windows unregisters them, evicts canvas surfaces, and stops polling timer
             DeskCoordinator.unregisterWindow('w-wake');
             expect(rendererCalls.some(([name, p]) => name === 'clearGraph' && p.canvasId === 'c-wake')).toBe(true);
-            expect(DeskCoordinator.windows.size).toBe(2);
+            expect(DeskCoordinator.windows.count).toBe(2);
             expect(DeskCoordinator.telemetryTimer).not.toBeNull();
 
             DeskCoordinator.unregisterWindow('w-intake');
@@ -672,7 +672,7 @@ test.describe('Aether Tunnel Across the Desk — unit physics, coordinator, mult
             expect(DeskCoordinator.worldRect).toBeNull();
 
             DeskCoordinator.unregisterWindow('w-telemetry');
-            expect(DeskCoordinator.windows.size).toBe(0)
+            expect(DeskCoordinator.windows.count).toBe(0)
         } finally {
             Neo.Main.getWindowData = prevGetWindowData;
             Neo.Main.windowOpen    = prevWindowOpen;

@@ -150,7 +150,7 @@ const placeWindow = async (page, bounds) => {
 const readPlaces = appWorker => appWorker.evaluate(() => {
     const {ownerWindowId, windows} = Neo.examples.worker.livingTree.DeskCoordinator;
 
-    return [...windows.values()].sort((a, b) => (b.windowId === ownerWindowId) - (a.windowId === ownerWindowId))
+    return [...windows.getRange()].sort((a, b) => (b.windowId === ownerWindowId) - (a.windowId === ownerWindowId))
         .map(({canvasRect: {x, y}, viewRect}) => ({canvasRect: {x, y}, viewRect}))
 });
 
