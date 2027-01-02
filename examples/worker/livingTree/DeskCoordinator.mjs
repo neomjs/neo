@@ -165,7 +165,7 @@ class DeskCoordinator extends DeskCoordinatorBase {
             carrier  = me.windows.get(windowId) ?? me.getCarrierWindow(),
             entries  = [...me.windows.values()],
             renderer = carrier?.canvas?.renderer,
-            dpr, glide, seats, windows, world;
+            glide, seats, windows, world;
 
         if (!renderer) {
             return
@@ -176,9 +176,8 @@ class DeskCoordinator extends DeskCoordinatorBase {
         });
 
         seats   = entries.map(({canvasId, viewRect: {height, width}}) => `${canvasId} ${width} x ${height}`).join();
-        windows = entries.map(({canvasId, viewRect, windowId}) => ({canvasId, windowId, ...viewRect}));
+        windows = entries.map(({canvasId, dpr, viewRect, windowId}) => ({canvasId, pixelRatio: dpr, windowId, ...viewRect}));
         world   = entries.length > 1 ? me.resolveLatchedWorldRect(entries) : windows[0];
-        dpr     = Math.max(...entries.map(entry => entry.dpr));
 
         if (entries.length < 2 || seats !== me.seats) {
             // Another window makes the tree move. A single one that changes its size takes it along
@@ -192,7 +191,7 @@ class DeskCoordinator extends DeskCoordinatorBase {
             canvasId  : me.sceneId,
             frame     : me.frame,
             glide,
-            pixelRatio: Math.min(dpr, Math.sqrt(me.maxPixels / (world.height * world.width))),
+            pixelRatio: Math.sqrt(me.maxPixels / (world.height * world.width)),
             windowId  : carrier.windowId,
             windows,
             world

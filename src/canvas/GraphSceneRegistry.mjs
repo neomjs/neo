@@ -397,10 +397,10 @@ class GraphSceneRegistry extends Base {
      * and creates it under `data.canvasId` by the first call. Every other method takes that name, or the `canvasId` of
      * one of the windows. Name a canvas before its component mounts, or that component takes it for a scene of its own.
      * @param {Object}   data
-     * @param {String}   data.canvasId   The scene's own name, not the id of a canvas
-     * @param {Number}   data.pixelRatio
-     * @param {Object[]} data.windows    `{canvasId, height, width, windowId, x, y}` each
-     * @param {Object}   data.world      `{height, width, x, y}`
+     * @param {String}   data.canvasId     The scene's own name, not the id of a canvas
+     * @param {Number}   [data.pixelRatio] The most the picture is drawn at
+     * @param {Object[]} data.windows      `{canvasId, height, pixelRatio, width, windowId, x, y}` each
+     * @param {Object}   data.world        `{height, width, x, y}`
      * @throws {Error} when the scene's name or one of the canvases belongs to another scene. A canvas that has a scene of
      * its own is bound to WebGL and can't take a copy any more, and two scenes would copy over each other.
      */

@@ -13,8 +13,11 @@ import GraphWindow from './GraphWindow.mjs';
  * be meant: its pointer, its size, its pause, its end. Every other call reaches the scene. So a
  * {@link Neo.component.GraphScene} in each window works as it does alone, and a drag in any of them turns the one camera.
  *
+ * The windows may lie on monitors of different sharpness, a laptop's and an external one's: the picture is drawn for the
+ * sharpest of them, and the others copy it smaller.
+ *
  * As long as nothing changes, nothing is drawn or copied. A window that moves owes one copy, and only a new size of
- * the picture or a new pixel ratio owes a frame.
+ * the picture or a new pixel ratio of it owes a frame.
  *
  * @class Neo.canvas.MultiWindowGraphScene
  * @extends Neo.canvas.GraphScene
@@ -68,7 +71,7 @@ class MultiWindowGraphScene extends GraphScene {
      * @protected
      */
     afterSetWindows(value, oldValue) {
-        let me = this, {graphWindows} = me, {pixelRatio, windows = [], world} = value ?? {};
+        let me = this, {graphWindows} = me, {windows = [], world} = value ?? {};
 
         graphWindows.forEach((graphWindow, canvasId) => {
             if (!windows.some(item => item.canvasId === canvasId && item.windowId === graphWindow.windowId)) {
@@ -82,22 +85,11 @@ class MultiWindowGraphScene extends GraphScene {
         }
 
         me.canvas || me.mountCanvas(new OffscreenCanvas(1, 1));
+        me.sizePicture(value);
 
-        if (pixelRatio !== oldValue?.pixelRatio || world.height !== oldValue.world.height || world.width !== oldValue.world.width) {
-            let {gl, program} = me,
-                limit         = gl ? Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), ...program?.viewport ?? []) : Infinity;
-
-            me.updateSize({
-                // a desktop larger than the GPU can hold at this ratio is drawn at the largest it can
-                devicePixelRatio: Math.min(pixelRatio, limit / world.height, limit / world.width),
-                height          : world.height,
-                width           : world.width
-            })
-        }
-
-        windows.forEach(({canvasId, height, width, windowId, x, y}) => {
+        windows.forEach(({canvasId, height, pixelRatio, width, windowId, x, y}) => {
             let graphWindow = graphWindows.get(canvasId),
-                part        = {height, width, x: x - world.x, y: y - world.y};
+                part        = {height, pixelRatio, width, x: x - world.x, y: y - world.y};
 
             if (graphWindow) {
                 graphWindow.part = part
@@ -110,8 +102,8 @@ class MultiWindowGraphScene extends GraphScene {
     }
 
     /**
-     * Triggered before the windows config gets changed: keeps what describes the windows and the picture, and refuses
-     * what can't be drawn.
+     * Triggered before the windows config gets changed: keeps what describes the windows and the picture, gives every
+     * window a pixel ratio, and refuses what can't be drawn.
      * @param {Object|null} value
      * @param {Object|null} oldValue
      * @returns {Object|null}
@@ -124,21 +116,24 @@ class MultiWindowGraphScene extends GraphScene {
             return null
         }
 
-        let {canvasId, className, context, windowId} = this,
-            {pixelRatio, world}                      = value,
-            windows                                  = value.windows.map(({canvasId, height, width, windowId, x, y}) => ({canvasId, height, width, windowId, x, y})),
-            {height, width, x, y}                    = world;
+        let {canvasId, className, context, graphWindows, windowId} = this,
+            {pixelRatio=null, world}                               = value,
+            {height, width, x, y}                                  = world,
+            windows                                                = value.windows.map(({canvasId, height, pixelRatio: ownRatio, width, windowId, x, y}) => ({
+                canvasId, height, pixelRatio: ownRatio ?? graphWindows.get(canvasId)?.reportedRatio ?? pixelRatio ?? 1, width, windowId, x, y
+            })),
+            ratios                                                 = [pixelRatio ?? 1, ...windows.map(item => item.pixelRatio)];
 
         if (!oldValue && (context || windowId)) {
             throw new Error(`${className}: initGraph() bound this scene to the canvas ${canvasId}; one that fills several windows starts with setWindows()`)
         }
 
-        if (![pixelRatio, height, width, x, y, ...windows.flatMap(item => [item.height, item.width, item.x, item.y])].every(Number.isFinite)) {
-            throw new Error(`${className}: setWindows() needs a pixelRatio, and height, width, x and y of the world and of every window, as finite numbers`)
+        if (![...ratios, height, width, x, y, ...windows.flatMap(item => [item.height, item.width, item.x, item.y])].every(Number.isFinite)) {
+            throw new Error(`${className}: setWindows() needs height, width, x and y of the world and of every window, and each pixelRatio it names, as finite numbers`)
         }
 
-        if (!(pixelRatio > 0 && height > 0 && width > 0)) {
-            throw new Error(`${className}: a picture of ${width} x ${height} at the ratio ${pixelRatio} has no area`)
+        if (!(Math.min(...ratios) > 0 && height > 0 && width > 0)) {
+            throw new Error(`${className}: a picture of ${width} x ${height} at the ratios ${ratios.join()} has no area`)
         }
 
         if (new Set(windows.map(item => item.canvasId)).size < windows.length) {
@@ -185,7 +180,8 @@ class MultiWindowGraphScene extends GraphScene {
     }
 
     /**
-     * @summary The scene's stats, with the `uploads` and, per window, the `copies` made since its canvas arrived.
+     * @summary The scene's stats, with the `uploads` and, per window, the `copies` made since its canvas arrived and the
+     * `pixelRatio` of its monitor.
      * @returns {Object}
      */
     getStats() {
@@ -194,7 +190,7 @@ class MultiWindowGraphScene extends GraphScene {
         return {
             ...super.getStats(),
             uploads: me.uploads,
-            windows: me.windows && Array.from(me.graphWindows, ([canvasId, {copies, windowId}]) => ({canvasId, copies, windowId}))
+            windows: me.windows && Array.from(me.graphWindows, ([canvasId, {copies, part, windowId}]) => ({canvasId, copies, pixelRatio: part.pixelRatio, windowId}))
         }
     }
 
@@ -274,8 +270,10 @@ class MultiWindowGraphScene extends GraphScene {
      * arrived yet joins once it does, and one that closes leaves by itself.
      * @param {Object}   data
      * @param {String}   [data.canvasId]  The scene's own name, for the calls that are about all windows
-     * @param {Number}   data.pixelRatio  Device pixels per CSS pixel, for the picture and every window
-     * @param {Object[]} data.windows     `{canvasId, height, width, windowId, x, y}` each: the canvas, not its window's frame
+     * @param {Number}   [data.pixelRatio] The most device pixels per CSS pixel the picture gets, for a desktop that would
+     * need too much memory. A window whose ratio nobody knows yet has this one
+     * @param {Object[]} data.windows     `{canvasId, height, pixelRatio, width, windowId, x, y}` each: the canvas, not its
+     * window's frame, and the pixel ratio of its monitor. Without that, the one its canvas reports counts
      * @param {String}   [data.windowId]  Routing only
      * @param {Object}   data.world       `{height, width, x, y}`: the part of the desktop that gets drawn
      */
@@ -284,6 +282,23 @@ class MultiWindowGraphScene extends GraphScene {
 
         me.canvasId ??= canvasId ?? null;
         me.windows    = {pixelRatio, windows, world}
+    }
+
+    /**
+     * @summary Sizes the picture for the sharpest window, as far as the app allows and the GPU can hold it. Without a
+     * window it keeps its ratio.
+     * @param {Object} data The windows config
+     * @protected
+     */
+    sizePicture({pixelRatio, windows, world: {height, width}}) {
+        let {canvasSize, gl, program} = this,
+            limit                     = gl ? Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), ...program?.viewport ?? []) : Infinity,
+            sharpest                  = windows.length ? Math.max(...windows.map(item => item.pixelRatio)) : canvasSize?.devicePixelRatio ?? 1,
+            devicePixelRatio          = Math.min(sharpest, pixelRatio ?? Infinity, limit / height, limit / width);
+
+        if (devicePixelRatio !== canvasSize?.devicePixelRatio || height !== canvasSize.height || width !== canvasSize.width) {
+            this.updateSize({devicePixelRatio, height, width})
+        }
     }
 
     /**
@@ -312,7 +327,8 @@ class MultiWindowGraphScene extends GraphScene {
     }
 
     /**
-     * @summary Sizes the picture, or, when a window's host reports its canvas, that window.
+     * @summary Sizes the picture, or, when a window's host reports its canvas, that window. A window that went to another
+     * monitor reports the new ratio here, too.
      * @param {Object} size
      * @param {String} [size.canvasId]
      * @param {Number} [size.devicePixelRatio]
@@ -320,10 +336,15 @@ class MultiWindowGraphScene extends GraphScene {
      * @param {Number} size.width CSS pixels
      */
     updateSize(size) {
-        let me = this, {canvasId, height, width} = size, {windows} = me;
+        let me = this, {canvasId, devicePixelRatio, height, width} = size, {windows} = me, graphWindow = me.graphWindows.get(canvasId);
 
-        if (me.graphWindows.has(canvasId)) {
-            me.windows = {...windows, windows: windows.windows.map(item => item.canvasId === canvasId ? {...item, height, width} : item)}
+        if (graphWindow) {
+            graphWindow.reportedRatio = devicePixelRatio ?? graphWindow.reportedRatio;
+
+            me.windows = {...windows, windows: windows.windows.map(item => item.canvasId === canvasId
+                ? {...item, height, pixelRatio: devicePixelRatio ?? item.pixelRatio, width}
+                : item
+            )}
         } else {
             super.updateSize(size)
         }

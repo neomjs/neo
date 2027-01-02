@@ -1,13 +1,12 @@
 import {expect, test}                                      from '../../fixtures.mjs';
 import {attachPageSharedAppWorker, attachPageSharedWorker} from '../../sharedWorkerAppWorker.mjs';
+import {keepResolutionQueries, setRatio}                   from '../utils/pixelRatio.mjs';
 
 /**
  * @summary A canvas is as sharp as the monitor its own window is on. Two windows share one App Worker, as on a laptop
  * with an external monitor beside it, and a window that is dragged from one to the other changes its ratio on the way.
  *
  * Fixture: `examples/component/graphScene` with SharedWorkers, and a sparkline in the second window.
- * `Emulation.setDeviceMetricsOverride` gives a page a ratio of its own, while both belong to one browser context and
- * therefore share their workers.
  */
 const
     EXAMPLE = '/examples/component/graphScene/index.html',
@@ -25,41 +24,6 @@ const openWindow = async page => {
     return page.evaluate(() => Neo.worker.Manager.windowId)
 };
 
-/**
- * @summary Keeps the page's queries for a resolution, so {@link setRatio} can tell them about a change.
- */
-const keepResolutionQueries = () => {
-    const {matchMedia} = window;
-
-    window.resolutionQueries = new Set();
-    window.matchMedia        = media => {
-        const query = matchMedia.call(window, media);
-
-        media.includes('resolution') && window.resolutionQueries.add(query);
-        return query
-    }
-};
-
-/**
- * @summary Puts a window onto a monitor with another ratio. A real monitor and the browser's zoom change a media query
- * with the ratio. The emulation changes the ratio alone, so the event comes from here.
- * @param {import('@playwright/test').Page} page
- * @param {import('@playwright/test').CDPSession} session
- * @param {Number} deviceScaleFactor
- * @returns {Promise<void>}
- */
-const setRatio = async (page, session, deviceScaleFactor) => {
-    await session.send('Emulation.setDeviceMetricsOverride', {...SIZE, deviceScaleFactor, mobile: false});
-    await page.evaluate(() => {
-        const queries = [...window.resolutionQueries ?? []].filter(query => !query.matches);
-
-        queries.forEach(query => {
-            window.resolutionQueries.delete(query);
-            query.dispatchEvent(new Event('change'))
-        })
-    })
-};
-
 test.describe('A canvas follows the pixel ratio of its own window', () => {
     test.use({deviceScaleFactor: 2, viewport: SIZE});
 
@@ -74,10 +38,11 @@ test.describe('A canvas follows the pixel ratio of its own window', () => {
 
         // opened by the first window, so that both use one Canvas Worker, too
         const [popup] = await Promise.all([page.waitForEvent('popup'), page.evaluate(() => {window.open('about:blank')})]),
-              session = await context.newCDPSession(popup);
+              session = await context.newCDPSession(popup),
+              moveTo  = deviceScaleFactor => setRatio({deviceScaleFactor, page: popup, session, size: SIZE});
 
         await popup.addInitScript(keepResolutionQueries);
-        await setRatio(popup, session, 1);
+        await moveTo(1);
 
         const second       = await openWindow(popup),
               appWorker    = await attachPageSharedAppWorker({browser, page}),
@@ -109,12 +74,12 @@ test.describe('A canvas follows the pixel ratio of its own window', () => {
             await expect.poll(() => drawnRatio(second), {message: 'the second window, ratio 1'}).toBe(1);
             await expect.poll(sparklineRatio,           {message: 'the sparkline beside it'}).toBe(1);
 
-            await setRatio(popup, session, 1.5);
+            await moveTo(1.5);
             await expect.poll(() => drawnRatio(second), {message: 'the second window on a sharper monitor'}).toBe(1.5);
             await expect.poll(sparklineRatio,           {message: 'the sparkline goes with it'}).toBe(1.5);
             expect(await drawnRatio(first), 'the first window stays as it is').toBe(2);
 
-            await setRatio(popup, session, 1);
+            await moveTo(1);
             await expect.poll(() => drawnRatio(second), {message: 'and back'}).toBe(1)
         } finally {
             await appWorker.close();
