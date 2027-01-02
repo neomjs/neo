@@ -40,12 +40,15 @@ class TreeMutations extends Base {
      * @returns {Neo.data.Record|Object|null} The inserted node, or `null` when invalid or the key already exists
      */
     insertNode(data, options={}) {
+        let me = this;
+
+        me.assertNotSealing();
+
         if (!data || typeof data !== 'object') {
             return null
         }
 
-        let me           = this,
-            candidateKey = me.getKey(data);
+        let candidateKey = me.getKey(data);
 
         if (candidateKey != null && me.getRow(candidateKey)) {
             return null
@@ -95,10 +98,13 @@ class TreeMutations extends Base {
      * @returns {Neo.data.Record|Object|null} The moved node, or `null` when refused
      */
     moveNode({nodeOrKey, options={}, targetParentId='root'}={}) {
-        let me   = this,
-            node = me.isItem(nodeOrKey)
-                ? (me.getRow(me.getKey(nodeOrKey)) === nodeOrKey ? nodeOrKey : null)
-                : me.getRow(nodeOrKey);
+        let me = this;
+
+        me.assertNotSealing();
+
+        let node = me.isItem(nodeOrKey)
+            ? (me.getRow(me.getKey(nodeOrKey)) === nodeOrKey ? nodeOrKey : null)
+            : me.getRow(nodeOrKey);
 
         if (!node) {
             return null
@@ -224,8 +230,11 @@ class TreeMutations extends Base {
      * @protected
      */
     syncSubtreeDepth({node, parentDepth, silent=false}={}) {
-        let me       = this,
-            key      = me.getKey(node),
+        let me = this;
+
+        me.assertNotSealing();
+
+        let key      = me.getKey(node),
             children = me.getRawChildren(key);
 
         if (!children.length) {

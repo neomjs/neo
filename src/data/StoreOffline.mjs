@@ -438,6 +438,8 @@ class StoreOffline extends Base {
     beforeSetOfflineJournal(value, oldValue) {
         let me = this;
 
+        me.assertNotSealing();
+
         if (me.isAllItems) {
             return null
         }
@@ -765,6 +767,15 @@ class StoreOffline extends Base {
         } finally {
             me[deliveringSymbol] = false
         }
+    }
+
+    /**
+     * @summary Returns true while an invocation-bound {@link #updateRowsReviewed} batch is active on this store.
+     * @returns {Boolean}
+     * @protected
+     */
+    hasActiveReviewedBatch() {
+        return reviewedBatches.has(this)
     }
 
     /**
@@ -1418,6 +1429,8 @@ class StoreOffline extends Base {
             previous = me.writeOrigin,
             result;
 
+        me.assertNotSealing();
+
         if (me.isAllItems) {
             throw new TypeError(`${me.className}: runWithWriteOrigin must be called on the owning Store, not its allItems projection`)
         }
@@ -1559,14 +1572,14 @@ class StoreOffline extends Base {
     updateRowsReviewed(changes, admission) {
         let me = this;
 
-        if (!changes.length || changes.some(({key}) => me.getRow(key) === undefined)) throw new Error(`${me.className}: reviewed batch target row is missing`);
+        me.assertCanEnterReviewed(changes);
 
         let state = {admission, depth: 0, final: false, step: null};
 
         reviewedBatches.set(me, state);
 
         try {
-            let result = me.updateRowBatch(changes, state);
+            let result = me.updateRowBatch(changes, {reviewed: state});
             if (result.missing.length || !state.final) throw new Error(`${me.className}: reviewed batch target row is missing`);
             return result
         } finally {
