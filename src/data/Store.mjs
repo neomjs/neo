@@ -2138,6 +2138,21 @@ class Store extends Collection {
     }
 
     /**
+     * @summary Publishes settled subclass-derived record field changes as `isBatch: true` batch notifications so store
+     * listeners and `RecordFactory.observeRecord()` subscribers (such as {@link Neo.state.Provider}) stay synchronized
+     * before reactive effects flush and `rowsChange` fires.
+     * @param {Array<{fields: Object[], record: Object}>} changes Settled `{fields, record}` entries to publish
+     * @param {Error[]}                                   [errors] Collects subscriber errors for the enclosing batch
+     * @protected
+     */
+    publishBatchRecords(changes, errors) {
+        let me = this, previous = me.#batchRecords;
+        me.#batchRecords = new Set(changes.map(({record}) => record));
+        try { changes.forEach(({fields, record}) => RecordFactory.onRecordChange({fields, model: me.model, prepared: true, record}, errors)) }
+        finally { me.#batchRecords = previous }
+    }
+
+    /**
      * @summary Restores the original raw references and property presence, including a partially written row.
      * @param {Object[]} snapshots The entries saved by {@link #prepareRawRow}
      * @protected
@@ -2202,19 +2217,15 @@ class Store extends Collection {
     }
 
     /**
-     * @summary Reapplies the filters or sorters a change opted into. A flat store's filter pass also sorts.
+     * @summary Reapplies the filters or sorters a change opted into; `filter()` also applies active sorters.
      * @param {Boolean} refilter
      * @param {Boolean} resort
      */
     #reapply(refilter, resort) {
         if (refilter) this.filter();
-        if (resort && (!refilter || this.hasNtype('tree-store'))) {
+        else if (resort) {
             this.#sortingRecordChange = true;
-            try {
-                this.doSort()
-            } finally {
-                this.#sortingRecordChange = false
-            }
+            try { this.doSort() } finally { this.#sortingRecordChange = false }
         }
     }
 
@@ -2387,11 +2398,9 @@ class Store extends Collection {
 
                     let changed = fields.map(name => ({name}));
 
-                    me.#reapply(
-                        me.shouldReapplyFilters(null, changed),
-                        rows.some(({item}) => me.shouldReapplySorters({fields: changed, model, record: item}))
-                    )
+                    me.#reapply(me.shouldReapplyFilters(null, changed), rows.some(({item}) => me.shouldReapplySorters({fields: changed, model, record: item})))
                 } finally {
+                    written && me.flushBatchRecords?.(errors);
                     me.#rowBatchDepth--
                 }
 
