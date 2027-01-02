@@ -1386,15 +1386,26 @@ class Board extends Container {
     /**
      * @summary Builds or updates the columns (or swimlane rows + columns when `laneField` is set) from the store, then
      * projects every column.
+     * @description A same-key load that moves a replaced card to another column or lane renders the whole board in
+     * one update. Two body updates would insert the successor and remove the predecessor by the same id, and Main
+     * can remove the node just inserted.
      */
     project() {
-        let me      = this,
-            {store} = me,
-            colConfigs, wanted;
+        let me                              = this,
+            {laneField, statusField, store} = me,
+            colConfigs, crossing, wanted;
 
         if (!store || !me.isProjectable) {
             return
         }
+
+        crossing = [...me.cardMap].some(([key, card]) => {
+            let record = me.getSourceRecord(key),
+                holder = card.parent?.parent;
+
+            return record && record !== card.record && holder instanceof Column &&
+                holder !== me.getColumn(record[statusField], laneField ? record[laneField] ?? null : null)
+        });
 
         me.applyLaneLayout();
         me.normalizeOrder();
@@ -1489,7 +1500,12 @@ class Board extends Container {
         // Filtering hides a record; only canonical removal or replacement retires its Card.
         me.retireCards([...me.cardMap].filter(([key, card]) => me.getSourceRecord(key) !== card.record).map(([key]) => key));
         me.ensureLiveRegion();
-        me.selectionModel?.syncAnnotations()
+        me.selectionModel?.syncAnnotations();
+
+        if (crossing) {
+            me.updateDepth = -1;
+            me.update()
+        }
     }
 
     /**
