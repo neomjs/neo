@@ -330,18 +330,33 @@ test.describe('Neo.canvas.MultiWindowGraphScene — one scene behind two browser
         };
 
         /**
-         * @summary Measures the lights in both windows. The pictures come from the protocol, because a screenshot of
-         * Playwright gives a page its context's ratio back.
+         * @summary Measures the lights in both windows. A frame reaches the screen a moment after the worker has drawn it, and the
+         * scene stands still meanwhile, so the pictures count as soon as no light is missing. They come from the protocol, because a
+         * screenshot of Playwright gives a page its context's ratio back.
          * @param {Object[]} lights
          * @param {Number[]} ratios
          * @returns {Promise<Object[][]>} Per window, in CSS pixels of the desktop
          */
-        const seeLights = (lights, ratios) => Promise.all(Object.values(desk.places).map(async (place, i) => {
-            const {data} = await monitors[i].session.send('Page.captureScreenshot', {format: 'png'}),
-                  seen   = measureLights(Buffer.from(data, 'base64'), lights.map(({x, y}) => ({x: x - place.x, y: y - place.y})), ratios[i]);
+        const seeLights = async (lights, ratios) => {
+            const places   = Object.values(desk.places),
+                  isInside = (place, {x, y}) => x > place.x + 2 && x < place.x + SIZE.width - 2 && y > place.y + 2 && y < place.y + SIZE.height - 2;
 
-            return seen.map(({light, x, y}) => ({light, x: x + place.x, y: y + place.y}))
-        }));
+            let seen;
+
+            await expect.poll(async () => {
+                seen = await Promise.all(places.map(async (place, i) => {
+                    const {data} = await monitors[i].session.send('Page.captureScreenshot', {format: 'png'}),
+                          local  = measureLights(Buffer.from(data, 'base64'), lights.map(({x, y}) => ({x: x - place.x, y: y - place.y})), ratios[i]);
+
+                    return local.map(({light, x, y}) => ({light, x: x + place.x, y: y + place.y}))
+                }));
+
+                return lights.filter((light, i) =>
+                    places.some((place, k) => isInside(place, light) && !seen[k][i].light) || seen.every(picture => !picture[i].light)).length
+            }, {message: 'lights that a window should show and does not', timeout: 10000}).toBe(0);
+
+            return seen
+        };
 
         for (const ratios of [[2, 1], [1.5, 1]]) {
             test(`${ratios.join(' beside ')}: each light lies in one place, as bright in both windows, and on the seam it is there once`, async () => {
