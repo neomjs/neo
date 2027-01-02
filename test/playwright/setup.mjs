@@ -42,6 +42,9 @@ function lockNeoConfigIdentity(neoNamespace = globalThis.Neo) {
 
 lockNeoConfigIdentity();
 
+// Node has no media queries. Main-thread classes that only listen to one get a silent one; a spec that needs more brings its own.
+globalThis.matchMedia ??= () => new EventTarget();
+
 globalThis.DOMRect = class DOMRect {
     constructor(x, y, width, height) {
         this.x = x || 0;
