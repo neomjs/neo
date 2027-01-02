@@ -225,6 +225,6 @@ test.describe('Inline stateProvider when Neo.state.Provider is unloaded (#23957)
             }
         }
 
-        expect(checkedBlocks).toBe(8);
+        expect(checkedBlocks).toBe(9);
     });
 });
