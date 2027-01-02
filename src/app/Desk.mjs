@@ -107,10 +107,11 @@ class Desk extends Base {
          */
         repeatPopupOffset: 36,
         /**
-         * Per-role window metadata (`{name: {hasCanvas, height, slot, width}}`); subclasses add roles without repeating the others.
-         * @member {Object} roles={[isDescriptor]: true, merge: 'deep', value: {window: {hasCanvas: true, height: 360, slot: 1, width: 360}}}
+         * Per-role window metadata (`{name: {hasCanvas, height, slot, width}}`); subclasses and instances add roles without repeating the others.
+         * @member {Object} roles_={[isDescriptor]: true, merge: 'deep', value: {window: {hasCanvas: true, height: 360, slot: 1, width: 360}}}
+         * @reactive
          */
-        roles: {
+        roles_: {
             [isDescriptor]: true,
             merge         : 'deep',
             value         : {
@@ -124,11 +125,11 @@ class Desk extends Base {
          */
         shrinkFactor: 1.6,
         /**
-         * Polling cadence in milliseconds for `pollTelemetry()`.
-         * @member {Number} telemetryIntervalMs=125
+         * Polling cadence in milliseconds for `pollTelemetry()`; the base class polls nothing on its own.
+         * @member {Number} telemetryIntervalMs=0
          * @protected
          */
-        telemetryIntervalMs: 125
+        telemetryIntervalMs: 0
     }
 
     /**
@@ -212,7 +213,20 @@ class Desk extends Base {
      * @protected
      */
     buildDeskState() {
-        return {surfaces: [], worldRect: this.defaultWorldRect}
+        let me       = this,
+            surfaces = [];
+
+        me.detectSameOrigin();
+
+        for (let entry of me.windows.getRange()) {
+            if (me.hasCanvasForEntry(entry)) {
+                entry.viewRect = me.computeViewRect(entry);
+
+                surfaces.push({canvasId: entry.canvasId, dpr: entry.dpr, viewRect: entry.viewRect, windowId: entry.windowId})
+            }
+        }
+
+        return {surfaces, worldRect: me.resolveLatchedWorldRect(surfaces)}
     }
 
     /**
@@ -850,6 +864,7 @@ class Desk extends Base {
         };
 
         me.worldRect = next;
+        me.scheduleChange();
         return next
     }
 
@@ -921,8 +936,7 @@ class Desk extends Base {
             ...state,
             windowId: carrier.windowId
         });
-        carrier.canvas.renderer.setTheme({theme: me.theme, windowId: carrier.windowId});
-        me.scheduleChange()
+        carrier.canvas.renderer.setTheme({theme: me.theme, windowId: carrier.windowId})
     }
 
     /**
@@ -966,12 +980,12 @@ class Desk extends Base {
     }
 
     /**
-     * @summary Starts or stops telemetry polling: only a subclass that overrides `pollTelemetry()` with a second desk window pays for a timer.
+     * @summary Starts or stops telemetry polling whenever a positive `telemetryIntervalMs` meets a surviving carrier window.
      * @protected
      */
     updatePolling() {
         let me         = this,
-            shouldPoll = me.telemetryIntervalMs > 0 && me.pollTelemetry !== Desk.prototype.pollTelemetry && me.windows.count > 1 && Boolean(me.getCarrierWindow());
+            shouldPoll = me.telemetryIntervalMs > 0 && Boolean(me.getCarrierWindow());
 
         if (shouldPoll && me.telemetryTimer === null) {
             me.telemetryTimer = setInterval(() => me.pollTelemetry(), me.telemetryIntervalMs)

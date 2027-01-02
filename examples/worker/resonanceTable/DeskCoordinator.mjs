@@ -116,7 +116,12 @@ class DeskCoordinator extends Desk {
          * @member {Boolean} singleton=true
          * @protected
          */
-        singleton: true
+        singleton: true,
+        /**
+         * @member {Number} telemetryIntervalMs=125
+         * @protected
+         */
+        telemetryIntervalMs: 125
     }
 
     /**

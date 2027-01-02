@@ -55,7 +55,12 @@ class PollingDesk extends Desk {
          * @member {String} className='Neo.test.app.PollingDesk'
          * @protected
          */
-        className: 'Neo.test.app.PollingDesk'
+        className: 'Neo.test.app.PollingDesk',
+        /**
+         * @member {Number} telemetryIntervalMs=125
+         * @protected
+         */
+        telemetryIntervalMs: 125
     }
 
     /**
@@ -202,35 +207,84 @@ test.describe('Neo.app.Desk — public surface', () => {
         }
     });
 
-    test('a desk with one window that never opens a second starts no timer', async () => {
+    test('a desk with a positive telemetry interval polls with one window and stops when its carrier leaves', async () => {
         const base     = createDesk(Desk),
               polling  = createDesk(PollingDesk),
               renderer = createRenderer();
 
         WindowManager.add({id: 'desk-timer-1', innerRect: {height: 360, width: 360, x: 10, y: 10}});
-        WindowManager.add({id: 'desk-timer-2', innerRect: {height: 360, width: 360, x: 500, y: 10}});
 
         try {
             await base.registerWindow({canvas: {id: 'c-base', renderer}, canvasRect: {height: 300, left: 0, top: 60, width: 360}, isPrimary: true, role: 'window', windowId: 'desk-timer-1'});
-            await base.registerWindow({canvas: {id: 'c-base-2', renderer}, canvasRect: {height: 300, left: 0, top: 60, width: 360}, role: 'window', windowId: 'desk-timer-2'});
 
             expect(base.telemetryTimer).toBeNull();
 
             await polling.registerWindow({canvas: {id: 'c-poll', renderer}, canvasRect: {height: 300, left: 0, top: 60, width: 360}, isPrimary: true, role: 'window', windowId: 'desk-timer-1'});
 
-            // One window is still one window: only a second desk window arms the polling timer.
-            expect(polling.telemetryTimer).toBeNull();
-            expect(polling.windows.count).toBe(1);
-
-            await polling.registerWindow({canvas: {id: 'c-poll-2', renderer}, canvasRect: {height: 300, left: 0, top: 60, width: 360}, role: 'window', windowId: 'desk-timer-2'});
-
+            // One window is enough when the app asks for an interval.
             expect(polling.telemetryTimer).not.toBeNull();
 
-            polling.unregisterWindow('desk-timer-2');
+            polling.unregisterWindow('desk-timer-1');
             expect(polling.telemetryTimer).toBeNull()
         } finally {
-            WindowManager.unregister('desk-timer-1');
-            WindowManager.unregister('desk-timer-2')
+            WindowManager.unregister('desk-timer-1')
         }
+    });
+
+    test('sync() alone does not fire change, and a change listener calling sync() terminates', async () => {
+        const desk     = createDesk(Desk),
+              renderer = createRenderer(),
+              events   = [];
+
+        WindowManager.add({id: 'desk-sync-1', innerRect: {height: 360, width: 360, x: 10, y: 10}});
+
+        try {
+            await desk.registerWindow({canvas: {id: 'c-sync-1', renderer}, canvasRect: {height: 300, left: 0, top: 60, width: 360}, isPrimary: true, role: 'window', windowId: 'desk-sync-1'});
+            await Promise.resolve();
+
+            let rounds = 0;
+
+            desk.on('change', () => {
+                events.push(desk.worldRect);
+                rounds++;
+                desk.sync()
+            });
+
+            desk.sync();
+            await new Promise(resolve => setTimeout(resolve));
+
+            expect(events).toEqual([]);
+            expect(rounds).toBe(0)
+        } finally {
+            WindowManager.unregister('desk-sync-1')
+        }
+    });
+
+    test('the base desk computes its own surfaces and worldRect for the class documentation example', async () => {
+        const desk     = createDesk(Desk),
+              renderer = createRenderer();
+
+        WindowManager.add({id: 'desk-state-1', innerRect: {height: 360, width: 520, x: 10, y: 10}});
+
+        try {
+            await desk.registerWindow({canvas: {id: 'c-state-1', renderer}, canvasRect: {height: 300, left: 0, top: 60, width: 520}, isPrimary: true, role: 'window', windowId: 'desk-state-1'});
+
+            const state = desk.buildDeskState();
+
+            expect(state.surfaces).toHaveLength(1);
+            expect(state.surfaces[0]).toMatchObject({canvasId: 'c-state-1', windowId: 'desk-state-1'});
+            expect(state.worldRect).not.toBeNull();
+            expect(desk.worldRect).not.toBeNull();
+            expect(desk.worldRect.width).toBeGreaterThan(0)
+        } finally {
+            WindowManager.unregister('desk-state-1')
+        }
+    });
+
+    test('an instance can add a role without losing the inherited default role', () => {
+        const desk = createDesk(Desk, {roles: {main: {height: 400, slot: 0, width: 520}}});
+
+        expect(desk.roles.window).toEqual({hasCanvas: true, height: 360, slot: 1, width: 360});
+        expect(desk.roles.main).toEqual({height: 400, slot: 0, width: 520})
     })
 });
