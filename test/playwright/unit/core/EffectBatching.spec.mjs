@@ -35,9 +35,9 @@ test.describe('Neo.core.EffectManager & Neo.core.Base', () => {
         }
         TestClass = Neo.setupClass(TestClass);
 
-        const instance     = Neo.create(TestClass);
-        let effectRunCount = 0;
-        let sum            = 0;
+        const instance       = Neo.create(TestClass);
+        let   effectRunCount = 0;
+        let   sum            = 0;
 
         const effect = new Effect(() => {
             effectRunCount++;
@@ -120,9 +120,9 @@ test.describe('Neo.core.EffectManager & Neo.core.Base', () => {
         }
         IndirectDependencyClass = Neo.setupClass(IndirectDependencyClass);
 
-        const instance     = Neo.create(IndirectDependencyClass);
-        let effectRunCount = 0;
-        let effectValue    = '';
+        const instance       = Neo.create(IndirectDependencyClass);
+        let   effectRunCount = 0;
+        let   effectValue    = '';
 
         // Effect depends only on configB
         const effect = new Effect(() => {
@@ -167,9 +167,9 @@ test.describe('Neo.core.EffectManager & Neo.core.Base', () => {
         }
         BeforeSetDependencyClass = Neo.setupClass(BeforeSetDependencyClass);
 
-        const instance     = Neo.create(BeforeSetDependencyClass);
-        let effectRunCount = 0;
-        let effectValue    = '';
+        const instance       = Neo.create(BeforeSetDependencyClass);
+        let   effectRunCount = 0;
+        let   effectValue    = '';
 
         // Effect depends only on configC
         const effect = new Effect(() => {
@@ -220,11 +220,11 @@ test.describe('Neo.core.EffectManager & Neo.core.Base', () => {
         }
         CombinedDependencyClass = Neo.setupClass(CombinedDependencyClass);
 
-        const instance      = Neo.create(CombinedDependencyClass);
-        let effectBRunCount = 0;
-        let effectCRunCount = 0;
-        let effectBValue    = '';
-        let effectCValue    = '';
+        const instance        = Neo.create(CombinedDependencyClass);
+        let   effectBRunCount = 0;
+        let   effectCRunCount = 0;
+        let   effectBValue    = '';
+        let   effectCValue    = '';
 
         // Effect for configB (changed by afterSet)
         const effectB = new Effect(() => {
@@ -292,9 +292,9 @@ test.describe('Neo.core.EffectManager & Neo.core.Base', () => {
         }
         SingleEffectCombinedDependencyClass = Neo.setupClass(SingleEffectCombinedDependencyClass);
 
-        const instance     = Neo.create(SingleEffectCombinedDependencyClass);
-        let effectRunCount = 0;
-        let effectValue    = '';
+        const instance       = Neo.create(SingleEffectCombinedDependencyClass);
+        let   effectRunCount = 0;
+        let   effectValue    = '';
 
         // Single Effect depends on both configB and configC
         const effect = new Effect(() => {
@@ -672,6 +672,156 @@ test.describe('Neo.core.EffectManager & Neo.core.Base', () => {
             effectFilter.destroy();
             effectPlaceholder.destroy();
             effectSibling.destroy()
+        }
+    });
+
+    test('resume(errors) collects effect errors while running remaining queued siblings and balances pauseCounter', () => {
+        const trigger = new Config(0),
+              err1    = new Error('first effect failure'),
+              err3    = new Error('third effect failure'),
+              log     = [];
+
+        const effect1 = new Effect(() => {
+            if (trigger.get() > 0) {
+                log.push(`e1:${trigger.get()}`);
+                throw err1
+            }
+        });
+
+        const effect2 = new Effect(() => {
+            if (trigger.get() > 0) {
+                log.push(`e2:${trigger.get()}`)
+            }
+        });
+
+        const effect3 = new Effect(() => {
+            if (trigger.get() === 2) {
+                log.push(`e3:${trigger.get()}`);
+                throw err3
+            }
+        });
+
+        try {
+            // 1. Single throwing effect: sibling still runs, single error collected, pauseCounter returns to 0
+            const singleErrors = [];
+
+            EffectManager.pause();
+            trigger.set(1);
+            EffectManager.resume(singleErrors);
+
+            expect(singleErrors).toEqual([err1]);
+            expect(log).toEqual(['e1:1', 'e2:1']);
+            expect(EffectManager.pauseCounter).toBe(0);
+            expect(EffectManager.isPaused()).toBe(false);
+            expect(EffectManager.pendingFlushes).toHaveLength(0);
+
+            // 2. Multiple throwing effects interspersed with a healthy sibling: all siblings run, both errors collected
+            const multiErrors = [];
+            log.length = 0;
+
+            EffectManager.pause();
+            trigger.set(2);
+            EffectManager.resume(multiErrors);
+
+            expect(multiErrors).toEqual([err1, err3]);
+            expect(log).toEqual(['e1:2', 'e2:2', 'e3:2']);
+            expect(EffectManager.pauseCounter).toBe(0);
+            expect(EffectManager.pendingFlushes).toHaveLength(0);
+
+            // 3. Nested pause: resume(errors) decrements without flushing or touching errors
+            const nestedErrors = [];
+            log.length = 0;
+
+            EffectManager.pause();
+            EffectManager.pause();
+            trigger.set(3);
+            EffectManager.resume(nestedErrors);
+
+            expect(EffectManager.pauseCounter).toBe(1);
+            expect(nestedErrors).toEqual([]);
+            expect(log).toEqual([]);
+
+            EffectManager.resume(nestedErrors);
+
+            expect(EffectManager.pauseCounter).toBe(0);
+            expect(nestedErrors).toEqual([err1]);
+            expect(log).toEqual(['e1:3', 'e2:3']);
+
+            // 4. Default resume() without errors preserves fail-fast backward compatibility
+            log.length = 0;
+
+            EffectManager.pause();
+            trigger.set(4);
+            expect(() => EffectManager.resume()).toThrow(err1);
+            expect(log, 'default resume() stops at the first throwing effect').toEqual(['e1:4']);
+            expect(EffectManager.pauseCounter).toBe(0);
+            expect(EffectManager.pendingFlushes).toHaveLength(0)
+        } finally {
+            effect1.destroy();
+            effect2.destroy();
+            effect3.destroy()
+        }
+    });
+
+    test('resume(errors) preserves FIFO re-queueing when a flushed effect calls pause() without resuming (even if it throws)', () => {
+        const trigger = new Config(0),
+              other   = new Config(0),
+              boom    = new Error('throw after pause'),
+              log     = [];
+
+        let heldPause = false;
+
+        const effect1 = new Effect(() => {
+            if (trigger.get() > 0) {
+                log.push('effect1');
+                EffectManager.pause();
+                heldPause = true;
+                other.set(trigger.get());
+                throw boom
+            }
+        });
+
+        const effect2 = new Effect(() => {
+            if (trigger.get() > 0) {
+                log.push('effect2')
+            }
+        });
+
+        const effect3 = new Effect(() => {
+            if (other.get() > 0) {
+                log.push('effect3')
+            }
+        });
+
+        try {
+            const firstErrors  = [],
+                  secondErrors = [];
+
+            EffectManager.pause();
+            trigger.set(1);
+            EffectManager.resume(firstErrors);
+
+            expect(firstErrors).toEqual([boom]);
+            expect(log).toEqual(['effect1']);
+            expect(EffectManager.pauseCounter).toBe(1);
+            expect([...EffectManager.queuedEffects]).toEqual([effect2, effect3]);
+
+            heldPause = false;
+            EffectManager.resume(secondErrors);
+
+            expect(secondErrors).toEqual([]);
+            expect(log).toEqual(['effect1', 'effect2', 'effect3']);
+            expect(EffectManager.pauseCounter).toBe(0);
+            expect(EffectManager.queuedEffects.size).toBe(0);
+            expect(EffectManager.pendingFlushes).toHaveLength(0)
+        } finally {
+            if (heldPause) {
+                EffectManager.resume()
+            }
+
+            effect1.destroy();
+            effect2.destroy();
+            effect3.destroy()
         }
     });
 });

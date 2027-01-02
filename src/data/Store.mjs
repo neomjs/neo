@@ -1,6 +1,7 @@
 import {internalId}    from '../core/ConfigSymbols.mjs';
 import ClassSystemUtil from '../util/ClassSystem.mjs';
 import Collection      from '../collection/Base.mjs';
+import EffectManager   from '../core/EffectManager.mjs';
 import Filter          from '../collection/Filter.mjs';
 import Model           from './Model.mjs';
 import Observable      from '../core/Observable.mjs';
@@ -1879,13 +1880,7 @@ class Store extends Collection {
         let me       = this,
             strategy = me.pushInsertStrategy;
 
-        if (!strategy) {
-            return
-        }
-
-        if (!pushInsertStrategies.has(strategy)) {
-            return
-        }
+        if (!strategy || !pushInsertStrategies.has(strategy)) return;
 
         if (strategy === 'reload') {
             me.load();
@@ -1893,15 +1888,11 @@ class Store extends Collection {
         }
 
         if (me.isPipelinePushProjectionUncertain()) {
-            if (strategy === 'reloadWhenUncertain') {
-                me.load()
-            }
+            strategy === 'reloadWhenUncertain' && me.load();
             return
         }
 
-        if (strategy === 'insert' || strategy === 'upsert' || strategy === 'reloadWhenUncertain') {
-            me.add(data)
-        }
+        if (strategy === 'insert' || strategy === 'upsert' || strategy === 'reloadWhenUncertain') me.add(data)
     }
 
     /**
@@ -2318,6 +2309,10 @@ class Store extends Collection {
 
     /**
      * @summary Shared batch routine for {@link #updateRows} and {@link Neo.data.StoreOffline#updateRowsReviewed}.
+     *
+     * Wraps row adoption and filter/sorter reapplication in an {@link Neo.core.EffectManager} pause so queued
+     * reactive effects flush once with `isUpdatingRows === false` and settled visible projection strictly before
+     * `rowsChange` fires (or defer to an enclosing `Neo.batch()`).
      * @param {Object[]}    changes
      * @param {Object|null} [reviewed=null]
      * @returns {{errors: Error[], missing: Array}}
@@ -2356,15 +2351,17 @@ class Store extends Collection {
 
         if (rows.size) {
             // a recorded batch reaches the history's observers after its whole publication, rowsChange included
-            let origin  = me.writeOrigin,
-                history = me.shouldRecordHistory(origin) ? me.history : null,
-                opens   = history && !me.#historySeal && !history.admitting,
-                written = false,
-                fields;
+            let effectErrors = [],
+                origin       = me.writeOrigin,
+                history      = me.shouldRecordHistory(origin) ? me.history : null,
+                opens        = history && !me.#historySeal && !history.admitting,
+                paused       = true,
+                written      = false, fields;
 
             rows = [...rows.values()];
             me.beginDeltaScope(reviewed, missing);
             opens && history.admit();
+            EffectManager.pause();
 
             try {
                 me.#rowBatchDepth++;
@@ -2386,8 +2383,15 @@ class Store extends Collection {
                     me.#rowBatchDepth--
                 }
 
-                me.fire('rowsChange', {fields, keys: rows.map(row => row.key), origin})
+                paused = false;
+                EffectManager.resume(effectErrors);
+                me.fire('rowsChange', {fields, keys: rows.map(row => row.key), origin});
+
+                if (effectErrors.length) {
+                    throw effectErrors.length === 1 ? effectErrors[0] : new AggregateError(effectErrors, 'One or more effects threw during Store#updateRowBatch flush')
+                }
             } finally {
+                paused && EffectManager.resume(effectErrors);
                 opens && (written ? history.deliver() : history.revert());
                 me.flushPendingDeltas(true, reviewed)
             }
@@ -2831,9 +2835,10 @@ class Store extends Collection {
 }
 
 /**
- * The rowsChange event fires once per {@link Neo.data.Store#updateRows} batch, after its rows hold their new values
- * and opted-in filters and sorters reapplied. A raw row publishes nothing else; each record of the batch published
- * `recordChange` with `isBatch: true` before it.
+ * The rowsChange event fires once per {@link Neo.data.Store#updateRows} batch, after its rows hold their new values,
+ * opted-in filters and sorters reapplied, and queued reactive effects flushed (unless deferred by an enclosing
+ * `Neo.batch()`). A raw row publishes nothing else; each record of the batch published `recordChange` with
+ * `isBatch: true` before it.
  * @event rowsChange
  * @param {String[]} fields The fields the batch wrote, also to the rows a subclass added
  * ({@link Neo.data.Store#writeRows}), and the model's calculated fields, which may read them
