@@ -92,6 +92,14 @@ class Session extends Base {
     #runToken = 0
 
     /**
+     * Identifier of the session's active branch tip message, or `null` when the store is empty.
+     * @returns {String|null}
+     */
+    get activeTipId() {
+        return this.getActiveTipId()
+    }
+
+    /**
      * @summary Initializes the session and generates a UUID `threadId` when none was supplied.
      * @param {Object} [config={}] Session configuration
      */
@@ -227,7 +235,14 @@ class Session extends Base {
             }
         }
 
-        me.#reducer.apply(events);
+        me.#reducer.defaultParentId = hasSnapshot ? null : (run.tipRecord?.id ?? null);
+
+        try {
+            me.#reducer.apply(events)
+        } finally {
+            me.#reducer.defaultParentId = null
+        }
+
         me.linkBatchMessages({beforeIds, events, prevCount, run})
     }
 
@@ -624,6 +639,25 @@ class Session extends Base {
     }
 
     /**
+     * @summary Resolves the anchor message identifier that {@link #retry} would rerun from for `messageId`.
+     * @param {String} messageId Identifier of a user or assistant message in {@link #store}
+     * @returns {String|null} Anchor message identifier, or `null` when none exists
+     * @protected
+     */
+    getRetryAnchorId(messageId) {
+        let me           = this,
+            failedResume = me.#failedResume;
+
+        if (failedResume?.failedMessageIds.has(messageId) && failedResume.anchorMessageId && me.store?.get(failedResume.anchorMessageId)) {
+            return failedResume.anchorMessageId
+        }
+
+        let target = me.store?.get(messageId);
+
+        return target ? me.findUserAnchor(target)?.id ?? null : null
+    }
+
+    /**
      * @summary Records an unexpected agent error in `metadata.error` on an assistant message and transitions status to `'failed'`.
      * @param {*}      error Thrown or rejected error from `agent.run()`
      * @param {Object} run   Active run descriptor
@@ -870,16 +904,18 @@ class Session extends Base {
     }
 
     /**
-     * @summary Appends a user message (with optional file attachments) to {@link #store} and starts a new agent run.
-     * @param {String}   text               User message text
-     * @param {Object}   [options={}]       Additional user turn options
-     * @param {Object[]} [options.files=[]] Optional file attachment descriptors (`{name, mimeType, size, url}`)
+     * @summary Appends a user message (with optional file attachments and explicit branch parent) to {@link #store} and starts a new agent run.
+     * @param {String}        text               User message text
+     * @param {Object}        [options={}]       Additional user turn options
+     * @param {Object[]}      [options.files=[]] Optional file attachment descriptors (`{name, mimeType, size, url}`)
+     * @param {String|null}   [options.parentId] Explicit parent message id to branch or continue from; defaults to the session's active tip
      * @returns {Promise<{reason?: String, success: Boolean}>} Acceptance outcome or refusal reason
      */
-    async send(text, {files=[]}={}) {
-        let me       = this,
-            fileList = Array.isArray(files) ? files : [],
-            parts    = [],
+    async send(text, {files=[], parentId}={}) {
+        let me               = this,
+            fileList         = Array.isArray(files) ? files : [],
+            resolvedParentId = parentId !== undefined ? parentId : me.getActiveTipId(),
+            parts            = [],
             file, i, id;
 
         if (me.#activeRun) return {reason: 'running', success: false};
@@ -909,7 +945,7 @@ class Session extends Base {
             createdAt: new Date().toISOString(),
             id,
             metadata : {},
-            parentId : me.getActiveTipId(),
+            parentId : resolvedParentId,
             parts,
             role     : 'user',
             status   : 'complete'

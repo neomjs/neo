@@ -1,0 +1,9 @@
+/* Chat BranchSwitcher, every theme: compact inline version stepper tokens bound to semantic roles. */
+[class*="neo-theme-"] {
+    --neo-chat-branch-switcher-border-radius  : var(--neo-radius-small);
+    --neo-chat-branch-switcher-color          : var(--neo-color-text-muted);
+    --neo-chat-branch-switcher-font-size      : var(--neo-font-size-caption);
+    --neo-chat-branch-switcher-font-weight    : var(--neo-font-weight-medium);
+    --neo-chat-branch-switcher-gap            : var(--neo-space-1);
+    --neo-chat-branch-switcher-label-min-width: 5.5em;
+}

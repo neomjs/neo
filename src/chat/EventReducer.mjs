@@ -35,6 +35,12 @@ class EventReducer extends Base {
          */
         ntype: 'chat-event-reducer',
         /**
+         * Optional default `parentId` applied to newly created records in {@link #commitBatch} when a draft carries
+         * no explicit `parentId`, chaining multi-message batches onto the active branch tip on arrival.
+         * @member {String|null} defaultParentId=null
+         */
+        defaultParentId: null,
+        /**
          * Maps each AG-UI event `type` to a `@protected` handler method name on this class.
          * Uses shallow merge so subclasses and instances can add or override entries declaratively.
          * @member {Object} handlers
@@ -364,15 +370,21 @@ class EventReducer extends Base {
             }
         }
 
+        let defaultParentId = me.defaultParentId;
+
         for (const messageId of ctx.addedOrder) {
             draft = ctx.drafts.get(messageId);
 
             if (draft?.isNew) {
+                let parentId = draft.parentId ?? (defaultParentId && defaultParentId !== draft.id ? defaultParentId : null);
+
                 newItems.push({
                     createdAt: draft.createdAt, id    : draft.id,    metadata: draft.metadata,
-                    parentId : draft.parentId,  parts : draft.parts, role    : draft.role,
+                    parentId,                   parts : draft.parts, role    : draft.role,
                     status   : draft.status
-                })
+                });
+
+                if (defaultParentId !== null) defaultParentId = draft.id
             }
         }
 

@@ -1,0 +1,27 @@
+.neo-chat-branch-switcher {
+    align-items     : center;
+    background-color: transparent;
+    border-radius   : var(--neo-chat-branch-switcher-border-radius);
+    color           : var(--neo-chat-branch-switcher-color);
+    display         : inline-flex;
+    flex            : none;
+    gap             : var(--neo-chat-branch-switcher-gap);
+
+    .neo-chat-branch-switcher-button {
+        margin: 0;
+
+        &:dir(rtl) .neo-button-glyph {
+            transform: scaleX(-1);
+        }
+    }
+
+    .neo-chat-branch-switcher-label {
+        color               : var(--neo-chat-branch-switcher-color);
+        font-size           : var(--neo-chat-branch-switcher-font-size);
+        font-variant-numeric: tabular-nums;
+        font-weight         : var(--neo-chat-branch-switcher-font-weight);
+        min-width           : var(--neo-chat-branch-switcher-label-min-width);
+        text-align          : center;
+        white-space         : nowrap;
+    }
+}

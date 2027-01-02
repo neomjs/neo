@@ -1,3 +1,4 @@
+import BranchSwitcher            from './BranchSwitcher.mjs';
 import Button                    from '../button/Base.mjs';
 import Catalog                   from '../localization/Catalog.mjs';
 import Component                 from '../component/Base.mjs';
@@ -102,6 +103,27 @@ class MessageView extends Container {
          */
         baseCls: ['neo-chat-message-view', 'neo-container'],
         /**
+         * Optional {@link Neo.chat.Branches} instance wired into the footer {@link Neo.chat.BranchSwitcher}.
+         * @member {Neo.chat.Branches|null} branches_={[isDescriptor]: true, clone: 'none', cloneOnGet: 'none', isEqual: (a, b) => a === b, value: null}
+         * @reactive
+         */
+        branches_: {
+            [isDescriptor]: true,
+            clone         : 'none',
+            cloneOnGet    : 'none',
+            isEqual       : (a, b) => a === b,
+            value         : null
+        },
+        /**
+         * Deep-merged configuration overrides applied to the footer `branch-switcher` slot via `[mergeFrom]`.
+         * @member {Object|null} branchSwitcherConfig={[isDescriptor]: true, merge: 'deep', value: null}
+         */
+        branchSwitcherConfig: {
+            [isDescriptor]: true,
+            merge         : 'deep',
+            value         : null
+        },
+        /**
          * Shared set of expanded part keys encoded by {@link #getPartKey} as
          * `JSON.stringify([String(record.id), partId])` (with `partId` as `String(part.id ?? part.toolCallId)`
          * when non-empty or the numeric slot `index` otherwise), allowing pooled rows to preserve collapsible
@@ -182,19 +204,27 @@ class MessageView extends Container {
                     weight     : 30,
 
                     items: {
+                        'branch-switcher': {
+                            module     : BranchSwitcher,
+                            [mergeFrom]: 'branchSwitcherConfig',
+                            hidden     : true,
+                            weight     : 5
+                        },
                         'copy-button': {
                             module : Button,
                             cls    : ['neo-chat-message-action', 'neo-chat-message-copy'],
                             handler: 'up.onCopyButtonClick',
                             iconCls: 'fa fa-copy',
-                            ui     : 'ghost'
+                            ui     : 'ghost',
+                            weight : 10
                         },
                         'retry-button': {
                             module : Button,
                             cls    : ['neo-chat-message-action', 'neo-chat-message-retry'],
                             handler: 'up.onRetryButtonClick',
                             iconCls: 'fa fa-rotate-right',
-                            ui     : 'ghost'
+                            ui     : 'ghost',
+                            weight : 20
                         }
                     }
                 }
@@ -306,6 +336,21 @@ class MessageView extends Container {
     }
 
     /**
+     * @summary Re-binds the footer {@link Neo.chat.BranchSwitcher} whenever {@link #branches} changes.
+     * @param {Neo.chat.Branches|null} value    Incoming branches manager
+     * @param {Neo.chat.Branches|null} oldValue Previous branches manager
+     * @protected
+     */
+    afterSetBranches(value, oldValue) {
+        let me = this;
+
+        if (me.isConstructed) {
+            me.syncBranchSwitcher();
+            me.syncFooterVisibility()
+        }
+    }
+
+    /**
      * @summary Re-reconciles rendered parts when {@link #partModules} changes at runtime.
      * @param {Object} value    New part-module map
      * @param {Object} oldValue Previous part-module map
@@ -328,6 +373,7 @@ class MessageView extends Container {
 
         if (me.isConstructed) {
             me.syncChrome();
+            me.syncBranchSwitcher();
             me.syncActionButtons();
             me.reconcileParts()
         }
@@ -598,8 +644,16 @@ class MessageView extends Container {
     onConstructed() {
         super.onConstructed();
 
-        let me = this;
+        let me       = this,
+            switcher = me.getReference('branch-switcher');
 
+        if (switcher && !switcher.isDestroyed) {
+            me.observeConfig(switcher, 'hidden', () => {
+                !me.isDestroyed && me.syncFooterVisibility()
+            })
+        }
+
+        me.syncBranchSwitcher();
         me.syncActionButtons();
         me.syncChrome();
         me.reconcileParts()
@@ -885,7 +939,6 @@ class MessageView extends Container {
         let me          = this,
             copyButton  = me.getReference('copy-button'),
             retryButton = me.getReference('retry-button'),
-            footer      = me.getReference('footer'),
             copyLabel   = me.t('neo.chat.messageView.action.copy'),
             retryLabel  = me.t('neo.chat.messageView.action.retry'),
             copyConfig, retryConfig;
@@ -914,8 +967,22 @@ class MessageView extends Container {
             retryButton.set(retryConfig)
         }
 
-        if (footer && me.footerConfig?.hidden === undefined) {
-            footer.hidden = !me.record || (footer.items.length > 0 && footer.items.every(item => item.hidden))
+        me.syncFooterVisibility()
+    }
+
+    /**
+     * @summary Synchronizes the footer {@link Neo.chat.BranchSwitcher} with {@link #branches} and the active {@link #record}.
+     * @protected
+     */
+    syncBranchSwitcher() {
+        let me       = this,
+            switcher = me.getReference('branch-switcher');
+
+        if (switcher && !switcher.isDestroyed) {
+            switcher.set({
+                branches : me.branches,
+                messageId: me.record?.id ?? null
+            })
         }
     }
 
@@ -1005,6 +1072,19 @@ class MessageView extends Container {
                 hidden: !formattedTime,
                 text  : formattedTime
             })
+        }
+    }
+
+    /**
+     * @summary Hides the footer whenever no record is bound or every footer child (including {@link Neo.chat.BranchSwitcher}) is hidden.
+     * @protected
+     */
+    syncFooterVisibility() {
+        let me     = this,
+            footer = me.getReference('footer');
+
+        if (footer && !footer.isDestroyed && me.footerConfig?.hidden === undefined) {
+            footer.hidden = !me.record || (footer.items.length > 0 && footer.items.every(item => item.hidden))
         }
     }
 
