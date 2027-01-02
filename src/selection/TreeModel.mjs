@@ -130,7 +130,8 @@ class TreeModel extends ListModel {
                 autoClick === undefined
                     ? view.focus?.(itemId)
                     : Neo.main.addon.Navigator.navigateTo({
-                        data    : {...view.navigator, autoClick},
+                        autoClick,
+                        data    : view.navigator,
                         target  : itemId,
                         windowId: view.windowId
                     })

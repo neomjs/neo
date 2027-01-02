@@ -381,7 +381,7 @@ test.describe('Neo.selection.TreeModel type-ahead', () => {
                 expect(selectedId()).toBe('folder');
                 expect(tree.store.get('folder').collapsed).toBe(true);
                 expect(calls).toHaveLength(1);
-                expect(calls[0].data.autoClick).toBe(false);
+                expect(calls[0].autoClick).toBe(false);
                 expect(calls[0].target).toBe(tree.getItemId('folder'))
             } finally {
                 Neo.main.addon.Navigator.navigateTo = original;
