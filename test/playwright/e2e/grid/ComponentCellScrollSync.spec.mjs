@@ -27,10 +27,10 @@ test.describe('Grid component cells across a scroll', () => {
      * Reads `(recordId, firstname, buttonText)` for the top rows. The button text is produced from
      * `firstname`, so the pair must always agree; `recordId` is what proves the row was recycled.
      */
-    const readRows = page => page.evaluate(() => {
+    const readRows = (page, count = 6) => page.evaluate(count => {
         const body = document.querySelector('.neo-grid-body');
 
-        return [...body.querySelectorAll('[role="row"]')].slice(0, 6).map(row => {
+        return [...body.querySelectorAll('[role="row"]')].slice(0, count).map(row => {
             const cells    = [...row.children],
                   recordId = row.dataset.recordId,
                   first    = cells[1]?.textContent.trim(),
@@ -39,7 +39,7 @@ test.describe('Grid component cells across a scroll', () => {
 
             return recordId && first && button && nested ? {recordId, first, button, nested} : null
         }).filter(Boolean)
-    });
+    }, count);
 
     test('a component cell never shows a different record than its row', async ({page}) => {
         await page.goto('/examples/grid/bigData/');
@@ -92,5 +92,54 @@ test.describe('Grid component cells across a scroll', () => {
 
         expect(mismatches.slice(0, 5), `component cells disagreed with their row ${mismatches.length}x during the scroll`)
             .toEqual([])
+    });
+
+    test('a nested cell follows its row when only the number of columns changes', async ({page}) => {
+        const
+            footer = page.locator('.neo-examples-bigdata-footer'),
+            panel  = page.locator('.neo-examples-bigdata-controls-container'),
+            toggle = page.locator('.controls-container-button'),
+            ids    = async () => (await readRows(page, 50)).map(({recordId}) => recordId),
+            names  = async () => (await readRows(page, 50)).map(({first}) => first),
+            wrong  = async () => (await readRows(page, 50))
+                .filter(({first, button, nested}) => button !== `${first} ++` || nested !== `${first} **`)
+                .map(({first, button, nested}) => `${first} | ${button} | ${nested}`),
+            pick   = async (label, value, size) => {
+                await toggle.click();
+                await panel.locator('.neo-combobox', {hasText: label}).locator('.neo-field-trigger').click();
+                await page.locator('.neo-list-item', {hasText: new RegExp(`^${value}$`)}).click();
+                await expect(footer).toContainText(size);
+                await toggle.click();
+                await expect(panel).not.toHaveClass(/neo-expanded/)
+            };
+
+        await page.goto('/examples/grid/bigData/');
+        await page.waitForSelector('.neo-grid-body [role="row"] button', {timeout: 60000});
+        await pick('Amount Rows', 1000, '1,000 rows × 50 columns');
+        await expect.poll(wrong, 'every row agrees before the change').toEqual([]);
+
+        for (const [columns, size] of [[10, '1,000 rows × 10 columns'], [25, '1,000 rows × 25 columns']]) {
+            const before = await names();
+
+            await pick('Amount Columns', columns, size);
+
+            // The example makes its data again for every count: the same names would prove nothing
+            expect(before.length, 'rows are rendered').toBeGreaterThan(10);
+            await expect.poll(names, `${columns} columns bring new names`).not.toEqual(before);
+            await expect.poll(wrong, `every row agrees with ${columns} columns`).toEqual([])
+        }
+
+        const
+            box  = await page.locator('.neo-grid-view').boundingBox(),
+            seen = new Set(await ids());
+
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+
+        for (let i = 0; i < 10; i++) {
+            await page.mouse.wheel(0, 500)
+        }
+
+        await expect.poll(async () => (await ids()).filter(id => seen.has(id)), 'the scroll gave every row a new record').toEqual([]);
+        await expect.poll(wrong, 'every row agrees after the scroll').toEqual([])
     })
 });

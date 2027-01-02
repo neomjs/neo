@@ -209,6 +209,27 @@ test.describe.serial('Grid Columns & ResponsiveLockPolicy ownership', () => {
         expect(grid.columns.get('b').cellCls).toBe('second')
     });
 
+    test('a replaced component column keeps the measured depth of its pooled nested cells', async () => {
+        const columns = [
+            {dataField: 'a', text: 'A', width: 100},
+            {dataField: 'b', text: 'B', width: 100, component: {vdom: {tag: 'span'}}}
+        ];
+
+        await createGrid({columns});
+
+        // The depth a nested cell measured when its pooled component was created:
+        // replacing the column set builds a new column instance for the same field, while the row
+        // keeps reusing the pooled component, so the depth has to survive the replacement.
+        grid.columns.get('b').cellDepth = 2;
+        expect(grid.view.maxCellDepth).toBe(2);
+
+        grid.columns = columns.map(column => ({...column}));
+        await grid.timeout(50);
+
+        expect(grid.columns.get('b').cellDepth).toBe(2);
+        expect(grid.view.maxCellDepth).toBe(2)
+    });
+
     test('a hidden filtered column remains configured in both grids sharing the Issues store', async () => {
         const columns = [
             {dataField: 'type', text: 'Type', locked: 'start', width: 90},
