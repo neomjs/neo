@@ -1393,6 +1393,115 @@ test.describe('Neo.component.GraphScene — public component, multi-instance, ev
         reads = 0
     });
 
+    for (const theme of ['neo-theme-neo-light', 'neo-theme-neo-dark']) {
+        test(`keyboard camera, graph walk and independent scenes (${theme})`, async ({page}) => {
+            await page.goto(`${EXAMPLE}?theme=${theme}`);
+            await expect(page.locator('canvas.neo-graph-scene')).toBeVisible({timeout: 30000});
+            await expect(page.locator('.neo-viewport')).toHaveClass(new RegExp(theme));
+
+            const worker = page.workers().find(item => item.url().includes('worker/App'));
+            expect(worker).toBeTruthy();
+
+            const ids = await worker.evaluate(() => {
+                const app       = Object.values(Neo.apps).find(item => item.name === 'Neo.examples.component.graphScene'),
+                      makeScene = suffix => Neo.create(Neo.component.GraphScene, {
+                          appName: app.name,
+                          flex   : 1,
+                          scene  : {
+                              edges    : [0, 1, 1, 2],
+                              names    : {texts: ['Origin', 'Middle', 'End'].map(name => name + suffix)},
+                              positions: [0, 0, 0, 0, 8, 0, 0, 16, 0]
+                          }
+                      }),
+                      first  = makeScene(' A'),
+                      second = makeScene(' B'),
+                      before = Neo.create(Neo.button.Base, {appName: app.name, text: 'Before keyboard scenes'}),
+                      after  = Neo.create(Neo.button.Base, {appName: app.name, text: 'After keyboard scenes'});
+
+                app.mainView.add(before);
+                app.mainView.add(first);
+                app.mainView.add(second);
+                app.mainView.add(after);
+                globalThis.__keyboardClicks = [];
+                first.on('nodeClick', data => globalThis.__keyboardClicks.push(data));
+
+                return [first.id, second.id]
+            });
+
+            await expect.poll(() => worker.evaluate(ids => ids.every(id => Neo.get(id).drawn), ids), {timeout: 15000}).toBe(true);
+
+            const [first, second] = ids.map(id => page.locator(`[id="${id}"]`)),
+                  camera          = id => worker.evaluate(async id => (await Neo.get(id).getStats()).camera, id),
+                  status          = first.locator('[role="status"]');
+
+            await worker.evaluate(ids => Promise.all(ids.map(id => Neo.get(id).setCamera({dist: 40, pitch: 0, target: [0, 0, 0], yaw: 0}))), ids);
+            const secondBefore = await camera(ids[1]),
+                  firstBefore  = await camera(ids[0]);
+
+            await page.getByRole('button', {name: 'Before keyboard scenes'}).focus();
+            await page.keyboard.press('Tab');
+            await expect(first).toBeFocused();
+            await expect(first).toHaveCSS('outline-style', 'solid');
+            expect(await first.evaluate(node => parseFloat(getComputedStyle(node).outlineWidth))).toBeGreaterThan(0);
+            await expect(status).toHaveText('');
+
+            // Three rapid key events must accumulate before any camera readback.
+            await page.keyboard.press('ArrowRight');
+            await page.keyboard.press('ArrowRight');
+            await page.keyboard.press('ArrowRight');
+            await expect.poll(async () => (await camera(ids[0])).yaw).toBeCloseTo(firstBefore.yaw + 0.3, 6);
+            await expect(status).toHaveText('');
+            expect(await camera(ids[1])).toEqual(secondBefore);
+
+            await page.keyboard.press('Shift+ArrowRight');
+            await expect.poll(async () => (await camera(ids[0])).target).not.toEqual(firstBefore.target);
+            await page.keyboard.press('+');
+            await expect.poll(async () => (await camera(ids[0])).dist).toBeLessThan(firstBefore.dist);
+            const zoomed = await camera(ids[0]);
+            await page.keyboard.press('-');
+            await expect.poll(async () => (await camera(ids[0])).dist).toBeGreaterThan(zoomed.dist);
+            await page.keyboard.press('0');
+            await expect.poll(async () => (await camera(ids[0])).target).toEqual([0, 8, 0]);
+            await expect(status).toHaveText('');
+
+            // Reset only the camera so the nearest node and the offscreen edge are deterministic.
+            await worker.evaluate(id => Neo.get(id).setCamera({dist: 1, pitch: 0, target: [0, 0, 0], yaw: 0}), ids[0]);
+            await page.keyboard.press('Enter');
+            await expect(status).toHaveText('Origin A, 1 neighbour');
+            await expect(first).toBeFocused();
+            const ax = await page.context().newCDPSession(page);
+            await expect.poll(async () => (await ax.send('Accessibility.getFullAXTree')).nodes.some(node =>
+                !node.ignored && node.role?.value === 'StaticText' && node.name?.value === 'Origin A, 1 neighbour'
+            )).toBe(true);
+            await ax.detach();
+            await page.keyboard.press('ArrowUp');
+            await expect(status).toHaveText('Middle A, 2 neighbours, neighbour 1 of 1');
+            await expect.poll(async () => (await camera(ids[0])).target).toEqual([0, 8, 0]);
+            await page.keyboard.press('ArrowUp');
+            await expect(status).toHaveText('End A, 1 neighbour, neighbour 2 of 2');
+            await expect.poll(() => worker.evaluate(async id => (await Neo.get(id).getStats()).flying, ids[0])).toBe(false);
+            await page.keyboard.press('Enter');
+            await expect.poll(() => worker.evaluate(() => globalThis.__keyboardClicks.map(click => click.index))).toEqual([2]);
+            await page.keyboard.press('Escape');
+            await expect(status).toHaveText('');
+            await expect(first).toBeFocused();
+
+            const firstAfter = await camera(ids[0]);
+            await page.keyboard.press('Tab');
+            await expect(second).toBeFocused();
+            await page.keyboard.press('ArrowLeft');
+            await expect.poll(async () => (await camera(ids[1])).yaw).toBeCloseTo(secondBefore.yaw - 0.1, 6);
+            expect(await camera(ids[0])).toEqual(firstAfter);
+            await expect(second.locator('[role="status"]')).toHaveText('');
+            await worker.evaluate(id => {Neo.get(id).keys = {j: 'onKeyLeft'}}, ids[1]);
+            await page.keyboard.press('j');
+            await expect.poll(async () => (await camera(ids[1])).yaw).toBeCloseTo(secondBefore.yaw - 0.2, 6);
+            expect(await camera(ids[0])).toEqual(firstAfter);
+            await page.keyboard.press('Tab');
+            await expect(page.getByRole('button', {name: 'After keyboard scenes'})).toBeFocused()
+        })
+    }
+
     test('mounts without a custom host, isolates two instances, and cleans up on destroy', async ({page}) => {
         await page.goto(EXAMPLE);
         await expect(page.locator('canvas.neo-graph-scene')).toBeVisible({timeout: 30000});

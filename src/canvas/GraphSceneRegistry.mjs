@@ -52,6 +52,7 @@ class GraphSceneRegistry extends Base {
                 'fit',
                 'flyTo',
                 'frameScene',
+                'getKeyboardNode',
                 'getNeighbours',
                 'getPath',
                 'getStats',
@@ -62,6 +63,7 @@ class GraphSceneRegistry extends Base {
                 'pick',
                 'resume',
                 'setCamera',
+                'stepCamera',
                 'setFocus',
                 'setLabelStyle',
                 'setPalette',
@@ -246,6 +248,15 @@ class GraphSceneRegistry extends Base {
         }
 
         return instances.get(canvasId) || [...instances.values()].find(instance => instance.graphWindows?.has(canvasId)) || null
+    }
+
+    /**
+     * @summary Resolves a keyboard node within the requested canvas's current view.
+     * @param {Object} data
+     * @returns {Object|null}
+     */
+    getKeyboardNode(data) {
+        return this.getInstance(data)?.getKeyboardNode(data) ?? null
     }
 
     /**
@@ -562,6 +573,14 @@ class GraphSceneRegistry extends Base {
         }
 
         me.instances.set(canvasId, instance)
+    }
+
+    /**
+     * @summary Applies a relative camera step to the requested canvas.
+     * @param {Object} data
+     */
+    stepCamera(data) {
+        this.getInstance(data)?.stepCamera(data)
     }
 
     /**

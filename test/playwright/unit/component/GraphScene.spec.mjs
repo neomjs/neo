@@ -221,6 +221,56 @@ test.describe('Neo.component.GraphScene', () => {
         return {comp, mockRenderer}
     };
 
+    test('keyboard node entry ignores a late response after Escape or scene replacement', async () => {
+        const resolvers = [],
+              mock      = createMockRenderer({
+                  getKeyboardNode: () => new Promise(resolve => resolvers.push(resolve))
+              }),
+              {comp} = await createComponent({scene: {positions: [0, 0, 0]}}, mock),
+              key = {target: {id: comp.id}},
+              node = {count: 0, index: 0, outside: false, position: 0, total: 0, x: 20, y: 20};
+
+        comp.isCanvasReady = true;
+        await expect.poll(() => comp.drawn).toBe(true);
+
+        comp.onKeyEnter(key);
+        await expect.poll(() => resolvers.length).toBe(1);
+        const firstTask = comp.keyboardTask;
+        comp.onKeyEscape(key);
+        resolvers.shift()(node);
+        await firstTask;
+        expect(comp.keyboardNode).toBeNull();
+
+        comp.onKeyEnter(key);
+        await expect.poll(() => resolvers.length).toBe(1);
+        const secondTask = comp.keyboardTask;
+        comp.scene = {positions: [2, 0, 0]};
+        resolvers.shift()(node);
+        await secondTask;
+        expect(comp.keyboardNode).toBeNull();
+        expect(comp.getVdomRoot().cn[0].text).toBe('')
+    });
+
+    test('keyboard graph input ignores other canvases and modified browser shortcuts', async () => {
+        const operations = [],
+              {comp}     = await createComponent({}, createMockRenderer({stepCamera: data => operations.push(data)}));
+
+        comp.isCanvasReady = true;
+        await expect.poll(() => comp.renderer?.isSupported).toBeTruthy();
+        comp.onKeyRight({target: {id: 'another-canvas'}});
+        comp.onKeyRight({ctrlKey: true, target: {id: comp.id}});
+        comp.onKeyRight({metaKey: true, target: {id: comp.id}});
+        comp.onKeyRight({target: {id: comp.id}});
+        comp.onKeyRight({target: {id: comp.id}});
+        await comp.keyboardTask;
+
+        expect(operations).toEqual([
+            {canvasId: comp.getCanvasId(), pitch: 0, windowId: 'win-1', yaw: 0.1},
+            {canvasId: comp.getCanvasId(), pitch: 0, windowId: 'win-1', yaw: 0.1}
+        ]);
+        expect(comp.keyboardNode).toBeNull()
+    });
+
     test('propagates pre-ready and live reactive configs and deep-merges sceneStyle and labelStyle', async () => {
         const scene                = {edges: [0, 1], positions: [0, 0, 0, 1, 0, 0]};
         const {comp, mockRenderer} = await createComponent({

@@ -71,6 +71,28 @@ class GraphScene extends SharedCanvas {
          */
         graphFocus_: null,
         /**
+         * The current keyboard node and its position within the edge it was reached through, or null in camera mode.
+         * @member {Object|null} keyboardNode_=null
+         * @reactive
+         */
+        keyboardNode_: null,
+        /**
+         * Configurable key bindings for navigating the camera and walking the graph.
+         * @member {Object} keys
+         */
+        keys: {
+            '0'   : 'onKeyFit',
+            '+'   : 'onKeyZoomIn',
+            '='   : 'onKeyZoomIn',
+            '-'   : 'onKeyZoomOut',
+            Down  : 'onKeyDown',
+            Enter : 'onKeyEnter',
+            Escape: 'onKeyEscape',
+            Left  : 'onKeyLeft',
+            Right : 'onKeyRight',
+            Up    : 'onKeyUp'
+        },
+        /**
          * Deep-merged label styling forwarded to the Canvas Worker renderer.
          * @member {Object} labelStyle_
          * @reactive
@@ -96,6 +118,11 @@ class GraphScene extends SharedCanvas {
          * @member {String} rendererImportPath='src/canvas/GraphSceneRegistry.mjs'
          */
         rendererImportPath: 'src/canvas/GraphSceneRegistry.mjs',
+        /**
+         * @member {String} role='application'
+         * @reactive
+         */
+        role: 'application',
         /**
          * Graph scene payload (`{positions, colors, sizes, edges, paths, labels, names, clusters}`), or `null`.
          * @member {Object|null} scene_=null
@@ -133,8 +160,13 @@ class GraphScene extends SharedCanvas {
         /**
          * @member {Object} _vdom={tag:'canvas',tabIndex:0,'data-neo-secondary-drag':'true'}
          */
-        _vdom:
-        {tag: 'canvas', tabIndex: 0, 'data-neo-secondary-drag': 'true'}
+        _vdom: {
+            tag                      : 'canvas',
+            tabIndex                 : 0,
+            'aria-label'             : 'Graph scene. Use arrow keys to orbit, Shift and arrows to pan, plus or minus to zoom, zero to frame, Enter to navigate nodes and Escape to exit.',
+            'data-neo-secondary-drag': 'true',
+            cn                       : [{role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true', text: ''}]
+        }
     }
 
     /**
@@ -185,6 +217,18 @@ class GraphScene extends SharedCanvas {
      * @protected
      */
     isUnsupported = false
+    /**
+     * Serializes asynchronous graph walks so successive key presses each use the preceding selection.
+     * @member {Promise|null} keyboardTask=null
+     * @protected
+     */
+    keyboardTask = null
+    /**
+     * Invalidates queued key walks on blur, Escape or scene replacement.
+     * @member {Number} keyboardToken=0
+     * @protected
+     */
+    keyboardToken = 0
     /**
      * Last camera state emitted via `cameraChange`, used to avoid redundant event spam.
      * @member {Object|null} lastEmittedCamera=null
@@ -276,6 +320,37 @@ class GraphScene extends SharedCanvas {
     }
 
     /**
+     * @summary Announces the selected node and brings it into view if its projected centre is outside the canvas.
+     * @param {Object|null} value
+     * @param {Object|null} oldValue
+     * @protected
+     */
+    afterSetKeyboardNode(value, oldValue) {
+        let me = this, status = me.getVdomRoot()?.cn?.[0];
+
+        if (oldValue !== undefined && status?.role === 'status') {
+            status.text = value ? me.formatKeyboardNode(value) : '';
+            me.updateDepth = -1;
+            me.update();
+
+            if (value?.outside) {
+                me.flyTo(value.index)
+            }
+        }
+    }
+
+    /**
+     * @summary Synchronizes browser default cancellation with the configurable KeyNavigation bindings.
+     * @param {Neo.util.KeyNavigation|null} value
+     * @param {Neo.util.KeyNavigation|null} oldValue
+     * @protected
+     */
+    afterSetKeys(value, oldValue) {
+        super.afterSetKeys(value, oldValue);
+        this.mounted && this.registerKeyboardDefaults()
+    }
+
+    /**
      * @summary Propagates `labelStyle` changes to the Canvas Worker renderer once ready.
      * @param {Object} value
      * @param {Object} oldValue
@@ -290,6 +365,25 @@ class GraphScene extends SharedCanvas {
     }
 
     /**
+     * @summary Registers keyboard defaults in the owning window when the canvas mounts.
+     * @param {Boolean} value
+     * @param {Boolean} oldValue
+     * @protected
+     */
+    afterSetMounted(value, oldValue) {
+        super.afterSetMounted(value, oldValue);
+
+        let me = this;
+
+        if (value) {
+            me.registerKeyboardDefaults()
+        } else if (oldValue) {
+            me.exitKeyboardScene();
+            me.unregisterKeyboardDefaults()
+        }
+    }
+
+    /**
      * @summary Propagates `scene` changes to the Canvas Worker renderer once ready.
      * @param {Object|null} value
      * @param {Object|null} oldValue
@@ -299,6 +393,7 @@ class GraphScene extends SharedCanvas {
         let me = this;
 
         if (oldValue !== undefined) {
+            me.exitKeyboardScene();
             if (me.isCanvasReady && !me.isUnsupported) {
                 me.sendScene()
             } else {
@@ -462,6 +557,8 @@ class GraphScene extends SharedCanvas {
         me.hoverToken++;
         me.scenesSent++;
         me.focusesSent++;
+        me.keyboardToken++;
+        me.unregisterKeyboardDefaults();
         me.hoverPending = false;
         me.hoverPointer = null;
 
@@ -496,6 +593,18 @@ class GraphScene extends SharedCanvas {
         me.cachedCamera      = me.cloneCamera(camera);
         me.lastEmittedCamera = me.cloneCamera(camera);
         me.fire('cameraChange', {camera: me.cloneCamera(camera)})
+    }
+
+    /**
+     * @summary Leaves node-navigation mode, invalidating any queued or in-flight selections.
+     * @protected
+     */
+    exitKeyboardScene() {
+        let me = this;
+
+        me.keyboardToken++;
+        me.keyboardTask = null;
+        me.keyboardNode = null
     }
 
     /**
@@ -562,6 +671,17 @@ class GraphScene extends SharedCanvas {
         options.duration === 0 ? await me.emitCameraChange() : me.scheduleCameraChange(Math.max(16, (options.duration ?? 300) + 20));
 
         return result
+    }
+
+    /**
+     * @summary Formats the live announcement for a selected node. Applications may override the formatter.
+     * @param {Object} node
+     * @returns {String}
+     */
+    formatKeyboardNode({count, index, position, total}) {
+        let name = this.scene?.names?.texts?.[index] || String(index);
+
+        return `${name}, ${count} ${count === 1 ? 'neighbour' : 'neighbours'}${position ? `, neighbour ${position} of ${total}` : ''}`
     }
 
     /**
@@ -661,9 +781,25 @@ class GraphScene extends SharedCanvas {
         me.addCls('neo-graph-scene-unsupported');
         me.vdom.tag      = 'div';
         me.vdom.text     = me.unsupportedText;
+        me.role          = null;
+        delete me.vdom.cn;
+        delete me.vdom['aria-label'];
         delete me.vdom.tabIndex;
         me.update();
         me.fire('unsupported', {id: me.id, reason: 'webgl2-unsupported', windowId: me.windowId})
+    }
+
+    /**
+     * @summary Accepts plain keys, including Shift for panning, only from this canvas.
+     * @param {Object} data
+     * @returns {Boolean}
+     * @protected
+     */
+    isKeyboardInput(data) {
+        let me = this;
+
+        return me.isCanvasReady && !me.isUnsupported && data.target?.id === me.id &&
+            !data.altKey && !data.ctrlKey && !data.metaKey && !data.isComposing
     }
 
     /**
@@ -684,6 +820,31 @@ class GraphScene extends SharedCanvas {
             && a.target?.[0] === b.target?.[0]
             && a.target?.[1] === b.target?.[1]
             && a.target?.[2] === b.target?.[2]
+    }
+
+    /**
+     * @summary Moves the camera or walks an adjacent node in the requested screen direction.
+     * @param {Object} data
+     * @param {String} direction
+     * @protected
+     */
+    navigateKeyboard(data, direction) {
+        let me = this;
+
+        me.queueKeyboardAction(data, async token => {
+            if (me.keyboardNode) {
+                let node = await me.readKeyboardNode({direction, index: me.keyboardNode.index});
+
+                if (node && token === me.keyboardToken && !me.isDestroyed) {
+                    me.keyboardNode = node
+                }
+            } else {
+                let dx = direction === 'left' ? -1 : direction === 'right' ? 1 : 0,
+                    dy = direction === 'up' ? -1 : direction === 'down' ? 1 : 0;
+
+                me.stepKeyboardCamera(data.shiftKey ? {dx: dx * 30, dy: dy * 30} : {pitch: dy * 0.1, yaw: dx * 0.1})
+            }
+        })
     }
 
     /**
@@ -747,6 +908,99 @@ class GraphScene extends SharedCanvas {
         if (!me.isDestroyed && me.isCanvasReady && index < 0) {
             await me.frameScene()
         }
+    }
+
+    /**
+     * @summary Ends node navigation when the canvas loses focus.
+     * @param {Object} data
+     */
+    onFocusLeave(data) {
+        super.onFocusLeave(data);
+        this.exitKeyboardScene()
+    }
+
+    /**
+     * @summary Navigates down with the current keyboard mode.
+     * @param {Object} data
+     */
+    onKeyDown(data) {
+        this.navigateKeyboard(data, 'down')
+    }
+
+    /**
+     * @summary Enters the graph or activates the current node with the same event as a pointer click.
+     * @param {Object} data
+     */
+    onKeyEnter(data) {
+        let me = this;
+
+        me.queueKeyboardAction(data, async token => {
+            let current = me.keyboardNode, node = await me.readKeyboardNode(current ? {index: current.index} : {});
+
+            if (node && token === me.keyboardToken && !me.isDestroyed) {
+                if (current) {
+                    me.fire('nodeClick', {index: node.index, x: node.x, y: node.y})
+                } else {
+                    me.keyboardNode = node
+                }
+            }
+        })
+    }
+
+    /**
+     * @summary Exits node navigation without moving browser focus from the canvas.
+     * @param {Object} data
+     */
+    onKeyEscape(data) {
+        this.isKeyboardInput(data) && this.exitKeyboardScene()
+    }
+
+    /**
+     * @summary Frames the whole graph from the keyboard.
+     * @param {Object} data
+     */
+    onKeyFit(data) {
+        this.queueKeyboardAction(data, () => this.fitScene())
+    }
+
+    /**
+     * @summary Navigates left with the current keyboard mode.
+     * @param {Object} data
+     */
+    onKeyLeft(data) {
+        this.navigateKeyboard(data, 'left')
+    }
+
+    /**
+     * @summary Navigates right with the current keyboard mode.
+     * @param {Object} data
+     */
+    onKeyRight(data) {
+        this.navigateKeyboard(data, 'right')
+    }
+
+    /**
+     * @summary Navigates up with the current keyboard mode.
+     * @param {Object} data
+     */
+    onKeyUp(data) {
+        this.navigateKeyboard(data, 'up')
+    }
+
+    /**
+     * @summary Zooms in with one relative camera step.
+     * @param {Object} data
+     */
+    onKeyZoomIn(data) {
+        this.queueKeyboardAction(data, () => this.stepKeyboardCamera({zoom: 0.85}))
+    }
+
+    /**
+     * @summary Zooms out with one relative camera step.
+     * @param {Object} data
+     */
+    onKeyZoomOut(data) {
+        this.queueKeyboardAction(data, () => this.stepKeyboardCamera({zoom: 1 / 0.85}))
     }
 
     /**
@@ -828,6 +1082,55 @@ class GraphScene extends SharedCanvas {
     onWheel(data) {
         super.onWheel(data);
         this.scheduleCameraChange(120)
+    }
+
+    /**
+     * @summary Orders navigation actions and discards work from a departed scene or focus session.
+     * @param {Object} data
+     * @param {Function} action
+     * @protected
+     */
+    queueKeyboardAction(data, action) {
+        let me = this;
+
+        if (!me.isKeyboardInput(data)) return;
+
+        let token = me.keyboardToken;
+
+        me.keyboardTask = Promise.resolve(me.keyboardTask).catch(() => {}).then(() => {
+            if (!me.isDestroyed && me.isCanvasReady && token === me.keyboardToken) {
+                return action(token)
+            }
+        })
+    }
+
+    /**
+     * @summary Queries the renderer for one keyboard selection using the current camera and graph.
+     * @param {Object} payload
+     * @returns {Promise<Object|null>}
+     * @protected
+     */
+    readKeyboardNode(payload) {
+        return this.ask({empty: () => null, method: 'getKeyboardNode', payload})
+    }
+
+    /**
+     * @summary Prevents browser scrolling or activation for this canvas's configured keyboard bindings.
+     * Modified browser shortcuts and Tab are not captured.
+     * @protected
+     */
+    registerKeyboardDefaults() {
+        let me     = this, keys = me.keys?.keys,
+            names  = Array.isArray(keys) ? keys.map(item => item.key) : Object.keys(keys || {}).filter(key => key !== 'scope'),
+            arrows = {Down: 'ArrowDown', Left: 'ArrowLeft', Right: 'ArrowRight', Up: 'ArrowUp'};
+
+        Neo.main?.DomEvents?.registerPreventDefaultKeys?.({
+            id  : me.id,
+            keys: names.filter(key => key.toLowerCase() !== 'tab').map(key => ({
+                altKey: false, ctrlKey: false, key: arrows[key] || (key === 'Space' ? ' ' : key), metaKey: false
+            })),
+            windowId: me.windowId
+        })
     }
 
     /**
@@ -998,6 +1301,18 @@ class GraphScene extends SharedCanvas {
     }
 
     /**
+     * @summary Sends one relative camera operation; a repeated key needs no camera readback.
+     * @param {Object} payload
+     * @protected
+     */
+    stepKeyboardCamera(payload) {
+        let me = this;
+
+        me.renderer?.stepCamera?.({canvasId: me.getCanvasId(), ...payload, windowId: me.windowId});
+        me.scheduleCameraChange(120)
+    }
+
+    /**
      * @summary Renders the current scene as an image `Blob` at the requested pixel dimensions on the Canvas Worker.
      * @param {Object} [options={}]
      * @returns {Promise<Blob|null>}
@@ -1028,6 +1343,14 @@ class GraphScene extends SharedCanvas {
             nodeCount   : me.scene?.positions ? Math.floor(me.scene.positions.length / 3) : null,
             time        : me.time
         }
+    }
+
+    /**
+     * @summary Removes the main-thread key cancellation when the canvas leaves its window.
+     * @protected
+     */
+    unregisterKeyboardDefaults() {
+        Neo.main?.DomEvents?.unregisterPreventDefaultKeys?.({id: this.id, windowId: this.windowId})
     }
 
     /**
