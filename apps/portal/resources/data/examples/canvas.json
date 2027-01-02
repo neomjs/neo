@@ -440,5 +440,28 @@
             "dist_prod": "dist/production/examples/component/hopfFibration/index.html"
         },
         "hiddenIn": []
+    },
+    {
+        "id": "earthquakes-of-a-month",
+        "family": "canvas",
+        "order": 521,
+        "alsoIn": ["multi-window"],
+        "component": "Canvas Worker & Dock Workspace",
+        "name": "The Earthquakes of a Month",
+        "environments": ["Desktop", "Mobile"],
+        "feature": "Watch a month of earthquakes as lights inside one globe, with depth as a slope",
+        "lookFor": "Wind the month with the slider or press Wind the month, drag the strength slider to filter both views, click a light or a row to find it in the other, and pop the globe or the grid out into its own window.",
+        "keywords": ["earthquakes", "usgs", "geojson", "globe", "coastlines", "natural earth", "depth", "magnitude", "store", "pipeline", "filter", "multi-window", "canvas-worker", "offscreencanvas"],
+        "image": "devmode/earthquakes-of-a-month-14.jpg",
+        "hasLightCover": true,
+        "sharedWorkers": true,
+        "sourceUrl": "examples/worker/earthquakes",
+        "urls": {
+            "devmode": "examples/worker/earthquakes/index.html",
+            "dist_dev": "dist/development/examples/worker/earthquakes/index.html",
+            "dist_esm": "dist/esm/examples/worker/earthquakes/index.html",
+            "dist_prod": "dist/production/examples/worker/earthquakes/index.html"
+        },
+        "hiddenIn": []
     }
 ]
