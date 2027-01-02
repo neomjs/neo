@@ -61,13 +61,17 @@ class GitHubNormalizer extends Base {
     /**
      * @summary Wraps the terminal stream result from {@link Neo.examples.worker.livingTree.data.GitHubParser} for the Store.
      * @param {Object} data Terminal parser result.
-     * @returns {{aborted: Boolean, data: Object[], error: Object|null, metadata: Object|null, totalCount: Number}}
+     * @returns {{aborted: Boolean, data: Object[], error: Object|null, metadata: Object|null, totalCount: Number}|null}
      */
     normalize(data) {
+        if (data?.aborted) {
+            return null
+        }
+
         let items = Array.isArray(data?.items) ? data.items : [];
 
         return {
-            aborted   : Boolean(data?.aborted),
+            aborted   : false,
             data      : items,
             error     : data?.error || null,
             metadata  : data?.metadata || null,

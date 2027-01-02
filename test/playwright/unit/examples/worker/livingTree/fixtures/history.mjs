@@ -65,6 +65,7 @@ export function emptyTree(TreeState) {
     Object.assign(TreeState, {closings: [], lastFrame: null, reached: null});
 
     TreeState.setData({
+        ascCount           : 0,
         asOf               : '',
         chosen             : null,
         count              : 0,
@@ -72,17 +73,24 @@ export function emptyTree(TreeState) {
         coverageMode       : 'full',
         coverageStart      : '',
         dateText           : '',
+        descCount          : 0,
         errorCode          : null,
         errorRepo          : '',
+        errorStatus        : null,
         isBlocked          : false,
         isGrowing          : false,
+        isIncomplete       : false,
         isLoaded           : false,
+        isLoadingRepo      : false,
+        isRateLimited      : false,
         isRefreshIncomplete: false,
+        loadedCount        : 0,
+        loadedPages        : 0,
         marks              : [],
         open               : 0,
+        pulls              : 0,
+        rateLimitResetAt   : null,
         repo               : null,
-        sampled            : false,
-        sampleStep         : 1,
         time               : 0
     })
 }

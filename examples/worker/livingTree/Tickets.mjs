@@ -51,6 +51,12 @@ class Tickets extends Store {
     }
 
     /**
+     * Monotonic identifier incremented on every repository or bundled load so late batches from superseded loads are dropped.
+     * @member {Number} activeLoadId=0
+     * @protected
+     */
+    activeLoadId = 0
+    /**
      * Repository slug (`owner/name`) currently loaded via GitHub, or `null` for the bundled Neo.mjs history.
      * @member {String|null} activeRepo=null
      */
@@ -108,15 +114,20 @@ class Tickets extends Store {
     }
 
     /**
-     * @summary Cancels any in-flight Data Worker GitHub fetch or rate-limit countdown.
+     * @summary Cancels any in-flight GitHub fetch or rate-limit countdown across worker or local execution modes.
      * @returns {Promise<void>}
      */
     async abortGitHub() {
-        let me = this;
+        let me       = this,
+            pipeline = me.githubPipeline;
 
-        if (me.githubPipeline?.remoteId && !me.githubPipeline.isDestroyed) {
+        if (pipeline && !pipeline.isDestroyed) {
             try {
-                await me.githubPipeline.execute('abort', {})
+                if (pipeline.remoteId) {
+                    await pipeline.execute('abort', {})
+                } else {
+                    pipeline.connection?.abort?.()
+                }
             } catch {
                 // Best-effort cancellation when worker is shutting down.
             }
@@ -124,14 +135,45 @@ class Tickets extends Store {
     }
 
     /**
-     * @summary Releases the initial `isLoading` guard on the first streaming page so page 1 fires `load` immediately.
-     * @param {Array|Object} items         Incoming rows.
+     * @summary Drops stale rows from superseded loads and releases the initial `isLoading` guard on page 1.
+     * @param {Array|Object} items          Incoming rows.
      * @param {Boolean}      [append=false] Whether rows append to the existing set.
      * @returns {Number|Object[]|Neo.data.Model[]}
      * @protected
      */
     addLoadedItems(items, append=false) {
         let me = this;
+
+        if (Array.isArray(items)) {
+            let accepted = [];
+
+            for (let item of items) {
+                if (item && typeof item === 'object') {
+                    let hasStamp = Object.hasOwn(item, '_loadId') || Object.hasOwn(item, '_repo');
+
+                    if (hasStamp) {
+                        if (item._loadId != null && item._loadId !== me.activeLoadId) {
+                            continue
+                        }
+
+                        if (item._repo != null && item._repo !== me.activeRepo) {
+                            continue
+                        }
+
+                        delete item._loadId;
+                        delete item._repo
+                    }
+                }
+
+                accepted.push(item)
+            }
+
+            if (accepted.length === 0) {
+                return 0
+            }
+
+            items = accepted
+        }
 
         if (me.isStreaming && me.isLoading) {
             me.isLoading = false
@@ -237,8 +279,8 @@ class Tickets extends Store {
         let forkDate      = new Date(firstMs + forkDay * dayMs).toISOString().slice(0, 10),
             postCount     = new Map(),
             postForkTotal = 0,
-            trunk         = [],
-            team          = {};
+            trunkSet      = new Set(),
+            team          = new Map();
 
         for (i = 0; i < sorted.length; i++) {
             if (openedArr[i] >= forkDay) {
@@ -247,7 +289,7 @@ class Tickets extends Store {
                 postForkTotal++;
 
                 if (Tickets.isBotLogin(login)) {
-                    trunk.includes(login) || trunk.push(login)
+                    trunkSet.add(login)
                 } else if (login !== 'ghost') {
                     postCount.set(login, (postCount.get(login) || 0) + 1)
                 }
@@ -261,7 +303,7 @@ class Tickets extends Store {
                 .slice(0, maxTeamCount);
 
         for (let [login] of ranked) {
-            team[login] = login
+            team.set(login, login)
         }
 
         return {
@@ -280,7 +322,7 @@ class Tickets extends Store {
             seed     : Tickets.hashSeed(repo),
             subs     : {},
             team,
-            trunk
+            trunk    : [...trunkSet]
         }
     }
 
@@ -361,49 +403,67 @@ class Tickets extends Store {
      * @returns {Promise<Object[]|null>}
      */
     async loadBundled() {
-        let me = this;
-
-        await me.abortGitHub();
+        let me     = this,
+            loadId = ++me.activeLoadId;
 
         me.set({
             activeRepo   : null,
             columns      : null,
             isLoaded     : false,
-            pipeline     : me.ensureBundledPipeline(),
             streamBatches: 0
         });
+
+        await me.abortGitHub();
+
+        if (me.activeLoadId !== loadId) {
+            return null
+        }
+
+        me.pipeline = me.ensureBundledPipeline();
 
         return me.load()
     }
 
     /**
-     * @summary Streams a public GitHub repository's issues chronologically through the Data Worker pipeline.
-     * @param {String} repo Target repository as `owner/name`.
+     * @summary Streams a public GitHub repository's issues through the Data Worker pipeline.
+     * @param {String}  repo                 Target repository as `owner/name`.
+     * @param {Object}  [options={}]
+     * @param {Boolean} [options.force=false] True to continue partial history or bypass same-day cache reuse.
      * @returns {Promise<Object[]|null>}
      */
-    async loadRepo(repo) {
+    async loadRepo(repo, {force=false}={}) {
         let me       = this,
+            loadId   = ++me.activeLoadId,
             pipeline = me.ensureGitHubPipeline();
+
+        me.set({
+            activeRepo   : repo,
+            columns      : null,
+            isLoaded     : false,
+            streamBatches: 0
+        });
 
         await me.abortGitHub();
 
-        if (!pipeline.remoteId) {
+        if (me.activeLoadId !== loadId) {
+            return null
+        }
+
+        if (pipeline.workerExecution === 'data' && !pipeline.remoteId) {
             await pipeline.initRemoteExecution()
+        }
+
+        if (me.activeLoadId !== loadId) {
+            return null
         }
 
         if (pipeline.remoteInitializationError) {
             throw pipeline.remoteInitializationError
         }
 
-        me.set({
-            activeRepo   : repo,
-            columns      : null,
-            isLoaded     : false,
-            pipeline,
-            streamBatches: 0
-        });
+        me.pipeline = pipeline;
 
-        return me.load({params: {repo}})
+        return me.load({params: {force, loadId, repo}})
     }
 
     /**
@@ -472,7 +532,7 @@ class Tickets extends Store {
         let me       = this,
             pipeline = me.ensureGitHubPipeline();
 
-        if (!pipeline.remoteId) {
+        if (pipeline.workerExecution === 'data' && !pipeline.remoteId) {
             await pipeline.initRemoteExecution()
         }
 

@@ -47,7 +47,9 @@ class GitHubParser extends Base {
             count    = 0,
             error    = null,
             firstMs  = null,
-            metadata = null;
+            loadId   = rawData?.loadId ?? null,
+            metadata = null,
+            repo     = rawData?.repo || null;
 
         if (!rawData?.pages) {
             return {aborted: false, count: 0, error: null, items: [], metadata: null}
@@ -59,8 +61,11 @@ class GitHubParser extends Base {
                 break
             }
 
+            let chunkLoadId = chunk.loadId ?? loadId,
+                chunkRepo   = chunk.repo ?? repo;
+
             if (chunk.type === 'progress') {
-                me.fire('progress', chunk.progress)
+                me.fire('progress', {...chunk.progress, loadId: chunkLoadId, repo: chunk.progress?.repo ?? chunkRepo})
             } else if (chunk.type === 'page') {
                 let rows = [];
 
@@ -69,7 +74,17 @@ class GitHubParser extends Base {
                         firstMs = Date.parse(item.d)
                     }
 
-                    rows.push(GitHubNormalizer.normalizeSlimRow(item, firstMs))
+                    let row = GitHubNormalizer.normalizeSlimRow(item, firstMs);
+
+                    if (chunkLoadId != null) {
+                        row._loadId = chunkLoadId
+                    }
+
+                    if (chunkRepo) {
+                        row._repo = chunkRepo
+                    }
+
+                    rows.push(row)
                 }
 
                 if (rows.length > 0) {
@@ -81,16 +96,16 @@ class GitHubParser extends Base {
                     me.fire('data', rows)
                 }
 
-                chunk.progress && me.fire('progress', chunk.progress)
+                chunk.progress && me.fire('progress', {...chunk.progress, loadId: chunkLoadId, repo: chunk.progress.repo ?? chunkRepo})
             } else if (chunk.type === 'error') {
                 error = chunk.error;
-                me.fire('progress', {error, phase: 'error'})
+                me.fire('progress', {error, loadId: chunk.error?.loadId ?? chunkLoadId, phase: 'error', repo: chunk.error?.repo ?? chunkRepo})
             } else if (chunk.type === 'aborted') {
                 aborted = true;
-                me.fire('progress', {phase: 'aborted'})
+                me.fire('progress', {loadId: chunkLoadId, phase: 'aborted', repo: chunkRepo})
             } else if (chunk.type === 'done') {
                 metadata = chunk.metadata;
-                me.fire('progress', {phase: 'done', ...metadata})
+                me.fire('progress', {loadId: chunkLoadId, phase: 'done', repo: chunkRepo, ...metadata})
             }
         }
 

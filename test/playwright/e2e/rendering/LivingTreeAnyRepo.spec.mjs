@@ -6,13 +6,15 @@ import {decodePng}                 from '../utils/pngPixels.mjs';
 
 /**
  * @summary End-to-end verification of `examples/worker/livingTree` for arbitrary public GitHub repositories:
- * fast 500-issue loads (AC-1), live page-by-page tree growth while later pages are in flight (AC-2), Cache Storage
- * same-day zero-request reuse and later-day single `since=` refresh (AC-3), 403 `X-RateLimit-Reset` partial retention
- * and auto-resume (AC-4), memory-only token hygiene across address/storage/console (AC-5), Open Graph preview card
- * metadata and image resolution (AC-6), evenly-spaced sampling notice, and 404/offline error guidance.
+ * fast 500-issue dual-cursor loads (AC-1), live page-by-page tree growth while later pages are in flight (AC-2),
+ * Cache Storage same-day zero-request reuse and later-day single `since=` refresh (AC-3), 403 `X-RateLimit-Reset`
+ * partial retention and auto-resume (AC-4), memory-only token hygiene across address/storage/console (AC-5),
+ * Open Graph preview card metadata and image resolution (AC-6), dual-cursor partial coverage for large repositories,
+ * mid-load incomplete-stop reporting, cross-origin Link refusal, path-traversal rejection, and 404/offline errors.
  *
- * Uses a real local HTTP mock GitHub REST server injected via `neo-config.json` (`livingTreeApiBase`) so Chromium's
- * real SharedWorker Data Worker executes real network `fetch()` and real browser Cache Storage with zero network flakes.
+ * Uses a real local HTTP mock GitHub REST server injected via `neo-config.json` (`livingTreeApiBase`) that enforces
+ * GitHub's real `page > 10` 422 wall so Chromium's real SharedWorker Data Worker executes real network `fetch()` and
+ * real browser Cache Storage with zero network flakes.
  */
 
 const
@@ -20,25 +22,30 @@ const
     neoConfig = JSON.parse(fs.readFileSync(new URL('../../../../examples/worker/livingTree/neo-config.json', import.meta.url), 'utf8'));
 
 /**
- * @summary Builds a synthetic GitHub REST issue/PR page with chronological dates and realistic authors.
+ * @summary Builds a synthetic GitHub REST issue/PR list with chronological dates and realistic authors.
  * @param {Object} data
- * @param {Number} data.count        Number of entries on this page.
- * @param {Number} [data.startDay=0] Offset in days from 2022-01-01.
- * @param {Number} data.startNum     First 1-based issue number on this page.
+ * @param {Number} data.count          Total entries to build.
+ * @param {Number} [data.endMs]        Optional explicit end epoch ms for linear date distribution.
+ * @param {Number} [data.startDay=0]   Offset in days from 2022-01-01 when `endMs` is omitted.
+ * @param {Number} [data.startMs]      Optional explicit start epoch ms for linear date distribution.
+ * @param {Number} [data.startNum=1]   First 1-based issue number.
+ * @param {String} [data.updatedAt]    Optional shared `updated_at` timestamp.
  * @returns {Object[]}
  */
-function buildIssuePage({count, startDay=0, startNum}) {
+function buildIssueList({count, endMs=null, startDay=0, startMs=null, startNum=1, updatedAt=null}) {
     const authors = ['alice', 'bob', 'carol', 'dave', 'erin', 'frank'],
-          origin  = Date.parse('2022-01-01T12:00:00Z'),
+          origin  = startMs ?? Date.parse('2022-01-01T12:00:00Z'),
           items   = [];
 
     for (let i = 0; i < count; i++) {
         const num       = startNum + i,
-              day       = startDay + Math.floor(i * 1.5),
-              createdAt = new Date(origin + day * 864e5).toISOString(),
+              createdMs = endMs != null && count > 1
+                  ? Math.round(origin + (i / (count - 1)) * (endMs - origin))
+                  : origin + (startDay + Math.floor(i * 1.5)) * 864e5,
+              createdAt = new Date(createdMs).toISOString(),
               isPull    = num % 3 === 0,
               isOpen    = num % 7 === 0,
-              closedAt  = isOpen ? null : new Date(origin + (day + 2) * 864e5).toISOString(),
+              closedAt  = isOpen ? null : new Date(createdMs + 2 * 864e5).toISOString(),
               mergedAt  = isPull && !isOpen && num % 6 !== 0 ? closedAt : null;
 
         items.push({
@@ -49,7 +56,7 @@ function buildIssuePage({count, startDay=0, startNum}) {
             ...(isPull ? {pull_request: {merged_at: mergedAt}} : {}),
             state     : isOpen ? 'open' : 'closed',
             title     : `Issue title #${num} that should never be stored`,
-            updated_at: closedAt || createdAt,
+            updated_at: updatedAt || closedAt || createdAt,
             user      : {login: authors[num % authors.length]}
         })
     }
@@ -58,7 +65,36 @@ function buildIssuePage({count, startDay=0, startNum}) {
 }
 
 /**
- * @summary Starts a real ephemeral local HTTP server mimicking GitHub REST API responses with full CORS headers.
+ * @summary Serves one cursor-paginated `asc` or `desc` page from an ascending item array with GitHub `Link: rel="next"` headers.
+ * @param {Object}   data
+ * @param {Object[]} data.items  Ascending chronological list of raw issues.
+ * @param {String}   data.origin Mock server origin.
+ * @param {String}   data.repo   Repository slug (`owner/name`).
+ * @param {Object}   data.res    HTTP response with `sendJson`.
+ * @param {URL}      data.url    Parsed request URL.
+ * @returns {{direction: String, offset: Number, sliceLength: Number}}
+ */
+function sendCursorPage({items, origin, repo, res, url}) {
+    const direction = url.searchParams.get('direction') === 'desc' ? 'desc' : 'asc',
+          perPage   = Math.max(1, Number(url.searchParams.get('per_page') || 100)),
+          after     = url.searchParams.get('after'),
+          offset    = after ? Number(after.replace(/^(?:asc|desc)-/, '')) : 0,
+          ordered   = direction === 'desc' ? [...items].reverse() : items,
+          slice     = ordered.slice(offset, offset + perPage),
+          nextOff   = offset + slice.length,
+          headers   = {};
+
+    if (nextOff < ordered.length) {
+        headers.link = `<${origin}/repos/${repo}/issues?direction=${direction}&per_page=${perPage}&sort=created&state=all&after=${direction}-${nextOff}>; rel="next"`
+    }
+
+    res.sendJson({body: slice, headers});
+
+    return {direction, offset, sliceLength: slice.length}
+}
+
+/**
+ * @summary Starts a real ephemeral local HTTP server mimicking GitHub REST API responses with CORS and `page > 10` 422 enforcement.
  * @param {Function} handler Async `(req, res, url) => void` request handler.
  * @returns {Promise<{close: Function, origin: String}>}
  */
@@ -83,6 +119,17 @@ async function startMockGitHub(handler) {
             res.writeHead(status, {...corsHeaders, 'content-type': 'application/json', ...headers});
             res.end(JSON.stringify(body))
         };
+
+        const pageParam = Number(url.searchParams.get('page') || 0),
+              cursor    = url.searchParams.get('after') || url.searchParams.get('before');
+
+        if (pageParam > 10 && !cursor) {
+            res.sendJson({
+                body  : {message: 'Pagination with the page parameter is not supported for large datasets, please use cursor based pagination'},
+                status: 422
+            });
+            return
+        }
 
         await handler(req, res, url)
     });
@@ -139,17 +186,17 @@ test.describe('examples/worker/livingTree — any public repository', () => {
     });
 
     test('AC-1: loads and presents a 500-issue repository via ?repo=owner/name through canvas settlement', async ({browser, page}, testInfo) => {
-        const requests = [];
+        const items    = buildIssueList({count: 500}),
+              requests = [];
 
         mockServer = await startMockGitHub((req, res, url) => {
-            const pageNum = Number(url.searchParams.get('page') || 1);
+            requests.push({
+                direction: url.searchParams.get('direction'),
+                page     : Number(url.searchParams.get('page') || 0),
+                sort     : url.searchParams.get('sort')
+            });
 
-            requests.push({direction: url.searchParams.get('direction'), page: pageNum, sort: url.searchParams.get('sort')});
-
-            res.sendJson({
-                body   : buildIssuePage({count: 100, startDay: (pageNum - 1) * 160, startNum: (pageNum - 1) * 100 + 1}),
-                headers: {link: `<${mockServer.origin}/repos/acme/five-hundred/issues?page=5>; rel="last"`}
-            })
+            sendCursorPage({items, origin: mockServer.origin, repo: 'acme/five-hundred', res, url})
         });
 
         await routeNeoConfig(page, mockServer.origin);
@@ -186,28 +233,28 @@ test.describe('examples/worker/livingTree — any public repository', () => {
         console.log(`[LivingTreeAnyRepo] 500-row loopback timing: counter=${counterElapsedMs}ms, presented=${presentedElapsedMs}ms, rows=${finalStats.rows}, uploadedNodes=${finalStats.uploaded.nodes}, frames=${finalStats.frames}, copies=${finalStats.windows[0].copies}`);
 
         expect(presentedElapsedMs, '500-issue repo loads and presents on canvas within deterministic CI budget').toBeLessThan(20000);
-        expect(requests.map(r => r.page)).toEqual([1, 2, 3, 4, 5]);
-        expect(requests.every(r => r.sort === 'created' && r.direction === 'asc')).toBe(true)
+        expect(requests[0].direction).toBe('asc');
+        expect(requests[1].direction).toBe('desc');
+        expect(requests.every(r => r.sort === 'created' && r.page === 0)).toBe(true)
     });
 
     test('AC-2: tree visibly grows page-by-page while later pages are still in flight', async ({browser, page}) => {
+        const items = buildIssueList({count: 300});
         let releasePage2, releasePage3;
         const page2Gate = new Promise(resolve => {releasePage2 = resolve}),
               page3Gate = new Promise(resolve => {releasePage3 = resolve});
 
         mockServer = await startMockGitHub(async (req, res, url) => {
-            const pageNum = Number(url.searchParams.get('page') || 1);
+            const direction = url.searchParams.get('direction'),
+                  after     = url.searchParams.get('after');
 
-            if (pageNum === 2) {
+            if (direction === 'desc' && !after) {
                 await page2Gate
-            } else if (pageNum === 3) {
+            } else if (direction === 'asc' && after === 'asc-100') {
                 await page3Gate
             }
 
-            res.sendJson({
-                body   : buildIssuePage({count: 100, startDay: (pageNum - 1) * 180, startNum: (pageNum - 1) * 100 + 1}),
-                headers: {link: `<${mockServer.origin}/repos/acme/progressive/issues?page=3>; rel="last"`}
-            })
+            sendCursorPage({items, origin: mockServer.origin, repo: 'acme/progressive', res, url})
         });
 
         await routeNeoConfig(page, mockServer.origin);
@@ -233,36 +280,32 @@ test.describe('examples/worker/livingTree — any public repository', () => {
     });
 
     test('AC-3: same-day reload makes 0 API requests; later-day reload makes 1 request with since=', async ({page}) => {
-        const requests = [];
+        const items    = buildIssueList({count: 150}),
+              requests = [];
 
         mockServer = await startMockGitHub((req, res, url) => {
             requests.push(url.href);
 
             if (url.searchParams.has('since')) {
-                res.sendJson({body: buildIssuePage({count: 1, startDay: 500, startNum: 201})});
+                res.sendJson({body: buildIssueList({count: 1, startDay: 500, startNum: 151})});
                 return
             }
 
-            const pageNum = Number(url.searchParams.get('page') || 1);
-
-            res.sendJson({
-                body   : buildIssuePage({count: 100, startDay: (pageNum - 1) * 180, startNum: (pageNum - 1) * 100 + 1}),
-                headers: {link: `<${mockServer.origin}/repos/acme/cached/issues?page=2>; rel="last"`}
-            })
+            sendCursorPage({items, origin: mockServer.origin, repo: 'acme/cached', res, url})
         });
 
         await routeNeoConfig(page, mockServer.origin);
 
-        // 1. Initial load fetches 2 pages and populates Cache Storage
+        // 1. Initial load fetches 2 dual-cursor pages (1 asc + 1 overlapping desc) and populates Cache Storage
         await page.goto(`${baseRoute}&repo=acme/cached`);
-        await expect(page.locator('.living-tree-count')).toContainText('200 lights', {timeout: 15000});
+        await expect(page.locator('.living-tree-count')).toContainText('150 lights', {timeout: 15000});
         await expect(page.locator('.living-tree-progress')).toBeHidden({timeout: 15000});
         expect(requests).toHaveLength(2);
 
         // 2. Reload on the same UTC day -> ZERO requests to GitHub
         requests.length = 0;
         await page.reload();
-        await expect(page.locator('.living-tree-count')).toContainText('200 lights', {timeout: 15000});
+        await expect(page.locator('.living-tree-count')).toContainText('150 lights', {timeout: 15000});
         await expect(page.locator('.living-tree-progress')).toBeHidden({timeout: 15000});
         expect(requests, 'same-day reload must make 0 GitHub API requests').toHaveLength(0);
 
@@ -286,42 +329,35 @@ test.describe('examples/worker/livingTree — any public repository', () => {
         // 4. Reload on the simulated later day -> exactly 1 request carrying `since=`, merging the new entry
         requests.length = 0;
         await page.reload();
-        await expect(page.locator('.living-tree-count')).toContainText('201 lights', {timeout: 15000});
+        await expect(page.locator('.living-tree-count')).toContainText('151 lights', {timeout: 15000});
         expect(requests, 'later-day reload must make exactly 1 request').toHaveLength(1);
         expect(requests[0]).toContain('since=')
     });
 
     test('AC-4: rate-limited 403 keeps partial tree visible, displays resume time, and resumes after reset', async ({browser, page}) => {
-        let page2Attempts = 0;
+        const items        = buildIssueList({count: 150});
+        let   descAttempts = 0;
 
         mockServer = await startMockGitHub((req, res, url) => {
-            const pageNum = Number(url.searchParams.get('page') || 1);
+            if (url.searchParams.get('direction') === 'desc') {
+                descAttempts++;
 
-            if (pageNum === 1) {
-                res.sendJson({
-                    body   : buildIssuePage({count: 100, startDay: 0, startNum: 1}),
-                    headers: {link: `<${mockServer.origin}/repos/acme/rate-limited/issues?page=2>; rel="last"`}
-                });
-                return
+                if (descAttempts === 1) {
+                    const resetSec = Math.ceil((Date.now() + 2500) / 1000);
+
+                    res.sendJson({
+                        body   : {message: 'API rate limit exceeded'},
+                        headers: {
+                            'x-ratelimit-remaining': '0',
+                            'x-ratelimit-reset'    : String(resetSec)
+                        },
+                        status: 403
+                    });
+                    return
+                }
             }
 
-            page2Attempts++;
-
-            if (page2Attempts === 1) {
-                const resetSec = Math.ceil((Date.now() + 2500) / 1000);
-
-                res.sendJson({
-                    body   : {message: 'API rate limit exceeded'},
-                    headers: {
-                        'x-ratelimit-remaining': '0',
-                        'x-ratelimit-reset'    : String(resetSec)
-                    },
-                    status: 403
-                });
-                return
-            }
-
-            res.sendJson({body: buildIssuePage({count: 100, startDay: 200, startNum: 101})})
+            sendCursorPage({items, origin: mockServer.origin, repo: 'acme/rate-limited', res, url})
         });
 
         await routeNeoConfig(page, mockServer.origin);
@@ -339,10 +375,10 @@ test.describe('examples/worker/livingTree — any public repository', () => {
         appWorker = await attachPageSharedAppWorker({browser, page});
         await expect.poll(async () => (await readStats(appWorker)).uploaded?.nodes ?? 0, {timeout: 15000}).toBeGreaterThanOrEqual(100);
 
-        // Once the near-term reset time passes, loading resumes automatically and completes all 200 lights
-        await expect(page.locator('.living-tree-count')).toContainText('200 lights', {timeout: 15000});
+        // Once the near-term reset time passes, loading resumes automatically and completes all 150 lights
+        await expect(page.locator('.living-tree-count')).toContainText('150 lights', {timeout: 15000});
         await expect(warning).toBeHidden({timeout: 15000});
-        expect(page2Attempts).toBe(2)
+        expect(descAttempts).toBe(2)
     });
 
     test('AC-5: personal token authorizes requests in memory only and never appears in URL, storage, or console', async ({page}) => {
@@ -354,7 +390,7 @@ test.describe('examples/worker/livingTree — any public repository', () => {
 
         mockServer = await startMockGitHub((req, res) => {
             seenAuth.push(req.headers.authorization || null);
-            res.sendJson({body: buildIssuePage({count: 40, startDay: 0, startNum: 1})})
+            res.sendJson({body: buildIssueList({count: 40})})
         });
 
         await routeNeoConfig(page, mockServer.origin);
@@ -459,18 +495,22 @@ test.describe('examples/worker/livingTree — any public repository', () => {
         expect(png.height).toBe(630)
     });
 
-    test('displays evenly-spaced sampling notice above 6,000 entries and actionable errors on 404 and offline', async ({page}) => {
-        const sampledPages = [];
+    test('grows a large repository from both ends via alternating cursors without page > 10 and reports actionable 404/offline errors', async ({browser, page}) => {
+        const giantItems = buildIssueList({
+                  count    : 6500,
+                  endMs    : Date.parse('2026-12-01T12:00:00Z'),
+                  startMs  : Date.parse('2019-01-01T12:00:00Z'),
+                  updatedAt: '2026-12-15T00:00:00Z'
+              }),
+              giantRequests = [];
 
         mockServer = await startMockGitHub((req, res, url) => {
             if (url.pathname.includes('/acme/giant/')) {
-                const pageNum = Number(url.searchParams.get('page') || 1);
-
-                sampledPages.push(pageNum);
-                res.sendJson({
-                    body   : buildIssuePage({count: 2, startDay: (pageNum - 1) * 10, startNum: (pageNum - 1) * 100 + 1}),
-                    headers: {link: `<${mockServer.origin}/repos/acme/giant/issues?page=240>; rel="last"`}
+                giantRequests.push({
+                    direction: url.searchParams.get('direction'),
+                    page     : Number(url.searchParams.get('page') || 0)
                 });
+                sendCursorPage({items: giantItems, origin: mockServer.origin, repo: 'acme/giant', res, url});
                 return
             }
 
@@ -485,12 +525,42 @@ test.describe('examples/worker/livingTree — any public repository', () => {
 
         await routeNeoConfig(page, mockServer.origin);
 
-        // 1. Giant 24,000-entry repo samples 60 evenly-spaced whole pages and shows "every 4th of 24,000"
+        // 1. Giant 6,500-entry repo alternates 30 asc + 30 desc cursors, loads first 3,000 + last 3,000 across 2019–2026
         await page.goto(`${baseRoute}&repo=acme/giant`);
-        await expect(page.locator('.living-tree-notice')).toContainText('every 4th of 24,000', {timeout: 20000});
-        expect(sampledPages).toHaveLength(60);
-        expect(sampledPages[0]).toBe(1);
-        expect(sampledPages.at(-1)).toBe(240);
+        await expect(page.locator('.living-tree-count')).toContainText('6,000 lights', {timeout: 25000});
+        await expect(page.locator('.living-tree-notice')).toContainText('Partial history: 6,000 loaded — first 3,000 and last 3,000 (2019–2026)', {timeout: 15000});
+        await expect(page.locator('.living-tree-notice')).not.toContainText('every ');
+        await expect(page.locator('.living-tree-retry-button')).toContainText('Load remaining');
+
+        expect(giantRequests).toHaveLength(60);
+        expect(giantRequests.every(r => r.page === 0)).toBe(true);
+        expect(giantRequests.filter(r => r.direction === 'asc')).toHaveLength(30);
+        expect(giantRequests.filter(r => r.direction === 'desc')).toHaveLength(30);
+
+        appWorker = await attachPageSharedAppWorker({browser, page});
+        const retained = await appWorker.evaluate(() => {
+            const tickets = Neo.examples.worker.livingTree.TreeState.stores.tickets,
+                  items   = tickets.items;
+
+            let   running = 0;
+            const colIds  = tickets.columns.numbers.map(gap => running += gap);
+
+            return {
+                colMatchesItems: colIds.length === items.length && colIds.every((id, i) => id === items[i].id),
+                count          : tickets.count,
+                firstDate      : items[0]?.createdAt || '',
+                firstId        : items[0]?.id || 0,
+                lastDate       : items.at(-1)?.createdAt || '',
+                lastId         : items.at(-1)?.id || 0
+            }
+        });
+
+        expect(retained.count).toBe(6000);
+        expect(retained.firstId).toBe(1);
+        expect(retained.lastId).toBe(6500);
+        expect(retained.firstDate.startsWith('2019-')).toBe(true);
+        expect(retained.lastDate.startsWith('2026-')).toBe(true);
+        expect(retained.colMatchesItems).toBe(true);
 
         // 2. Private or unknown 404 repo renders a clear sentence and concrete next step
         const repoInput = page.getByLabel('GitHub repository');
@@ -552,7 +622,7 @@ test.describe('examples/worker/livingTree — any public repository', () => {
                     return
                 }
 
-                res.sendJson({body: buildIssuePage({count: 2, startDay: 0, startNum: 1})});
+                res.sendJson({body: buildIssueList({count: 2})});
                 return
             }
 
@@ -587,7 +657,7 @@ test.describe('examples/worker/livingTree — any public repository', () => {
                     return
                 }
 
-                res.sendJson({body: buildIssuePage({count: 2, startDay: 0, startNum: 1})})
+                res.sendJson({body: buildIssueList({count: 2})})
             }
         });
 
@@ -612,7 +682,6 @@ test.describe('examples/worker/livingTree — any public repository', () => {
         await expect(page.locator('.living-tree-count')).toContainText('103 lights', {timeout: 15000});
         expect(requests).toHaveLength(2);
 
-        // Verify cache committed row 3's updated_at only after page 2 completed and retained row 103
         const committedCache = await page.evaluate(async () => {
             const cache = await caches.open('neo-living-tree-github-v1');
 
@@ -660,124 +729,12 @@ test.describe('examples/worker/livingTree — any public repository', () => {
         await page.locator('.living-tree-retry-button').click();
         await expect(page.locator('.living-tree-count')).toContainText('124 lights', {timeout: 15000});
         await expect(page.locator('.living-tree-notice')).toBeHidden({timeout: 15000});
-        expect(requests).toHaveLength(1);
+        expect(requests).toHaveLength(1)
     });
 
-    test('samples bulk-updated 6,100-entry cursor repos across creation years and identifies partial coverage when capped', async ({browser, page}) => {
-        const originMs      = Date.parse('2019-01-01T12:00:00Z'),
-              endMs         = Date.parse('2026-12-01T12:00:00Z'),
-              sharedUpdated = '2026-12-15T00:00:00Z',
-              totalEntries  = 6100,
-              bulkRequests  = [],
-              makeEntry     = num => {
-                  const ratio     = (num - 1) / (totalEntries - 1),
-                        createdAt = new Date(Math.round(originMs + ratio * (endMs - originMs))).toISOString();
-
-                  return {
-                      closed_at : null,
-                      created_at: createdAt,
-                      number    : num,
-                      state     : 'open',
-                      updated_at: sharedUpdated,
-                      user      : {login: `dev${num % 6}`}
-                  }
-              },
-              makeSlice     = pageNum => {
-                  const start = (pageNum - 1) * 100 + 1,
-                        end   = Math.min(totalEntries, start + 99),
-                        rows  = [];
-
-                  for (let n = start; n <= end; n++) {
-                      rows.push(makeEntry(n))
-                  }
-
-                  return rows
-              };
-
-        mockServer = await startMockGitHub((req, res, url) => {
-            if (url.pathname.includes('/acme/bulk-updated/')) {
-                bulkRequests.push(url.href);
-
-                if (url.searchParams.get('direction') === 'desc') {
-                    res.sendJson({body: [makeEntry(totalEntries)]});
-                    return
-                }
-
-                const pageNum = Number(url.searchParams.get('page') || 1),
-                      next    = pageNum < 61
-                          ? `<${mockServer.origin}/repos/acme/bulk-updated/issues?state=all&sort=created&direction=asc&per_page=100&after=cursor-${pageNum + 1}>; rel="next"`
-                          : null;
-
-                res.sendJson({body: makeSlice(pageNum), headers: next ? {link: next} : {}});
-                return
-            }
-
-            if (url.pathname.includes('/acme/opaque-capped/')) {
-                if (url.searchParams.get('direction') === 'desc') {
-                    res.sendJson({body: [makeEntry(totalEntries)]});
-                    return
-                }
-
-                if (url.searchParams.has('after') || Number(url.searchParams.get('page') || 1) > 1) {
-                    res.sendJson({body: {message: 'Pagination limit reached'}, status: 422});
-                    return
-                }
-
-                res.sendJson({
-                    body   : makeSlice(1),
-                    headers: {link: `<${mockServer.origin}/repos/acme/opaque-capped/issues?state=all&sort=created&direction=asc&per_page=100&after=cursor-2>; rel="next"`}
-                })
-            }
-        });
-
-        await routeNeoConfig(page, mockServer.origin);
-
-        // 1. Bulk-updated 6,100-entry cursor repo samples across 2019–2026 in strict chronological order
-        await page.goto(`${baseRoute}&repo=acme/bulk-updated`);
-        await expect(page.locator('.living-tree-count')).toContainText('5,900 lights', {timeout: 25000});
-        await expect(page.locator('.living-tree-notice')).toContainText('Sampled: 5,900 of 6,100 across 2019–2026', {timeout: 15000});
-        await expect(page.locator('.living-tree-notice')).not.toContainText('every 2nd');
-        expect(bulkRequests.length).toBeLessThanOrEqual(60);
-
-        appWorker = await attachPageSharedAppWorker({browser, page});
-        const retained = await appWorker.evaluate(() => {
-            const tickets = Neo.examples.worker.livingTree.TreeState.stores.tickets,
-                  items   = tickets.items;
-
-            let   running = 0;
-            const colIds  = tickets.columns.numbers.map(gap => running += gap);
-
-            return {
-                colMatchesItems: colIds.length === items.length && colIds.every((id, i) => id === items[i].id),
-                count          : tickets.count,
-                firstDate      : items[0]?.createdAt || '',
-                firstId        : items[0]?.id || 0,
-                hasMiddle      : items.some(row => row.id >= 2900 && row.id <= 3200),
-                lastDate       : items.at(-1)?.createdAt || '',
-                lastId         : items.at(-1)?.id || 0
-            }
-        });
-
-        expect(retained.count).toBe(5900);
-        expect(retained.firstId).toBe(1);
-        expect(retained.hasMiddle).toBe(true);
-        expect(retained.lastId).toBe(6100);
-        expect(retained.firstDate.startsWith('2019-')).toBe(true);
-        expect(retained.lastDate.startsWith('2026-')).toBe(true);
-        expect(retained.colMatchesItems).toBe(true);
-
-        // 2. Capped cursor endpoint visibly identifies partial history and never claims "every Kth"
-        const repoInput = page.getByLabel('GitHub repository');
-
-        await repoInput.fill('acme/opaque-capped');
-        await repoInput.press('Enter');
-        await expect(page.locator('.living-tree-count')).toContainText('100 lights', {timeout: 15000});
-        await expect(page.locator('.living-tree-notice')).toContainText('Partial history: showing 100 of ~6,100 (2019)', {timeout: 15000});
-        await expect(page.locator('.living-tree-notice')).not.toContainText('every ')
-    });
-
-    test('publishes page 1 before a rate-limited size probe, renders canvas during pause, resumes without duplicates, and clears date on empty repo', async ({browser, page}) => {
-        let probeAttempts = 0;
+    test('publishes page 1 before a rate-limited desc cursor, renders canvas during pause, resumes without duplicates, reports mid-load errors, and clears date on empty repo', async ({browser, page}) => {
+        const items        = buildIssueList({count: 105});
+        let   descAttempts = 0;
 
         mockServer = await startMockGitHub((req, res, url) => {
             if (url.pathname.includes('/acme/empty-repo/')) {
@@ -785,10 +742,23 @@ test.describe('examples/worker/livingTree — any public repository', () => {
                 return
             }
 
-            if (url.searchParams.get('direction') === 'desc') {
-                probeAttempts++;
+            if (url.pathname.includes('/acme/mid-break/')) {
+                if (url.searchParams.get('direction') === 'desc') {
+                    req.socket.destroy();
+                    return
+                }
 
-                if (probeAttempts === 1) {
+                res.sendJson({
+                    body   : buildIssueList({count: 100}),
+                    headers: {link: `<${mockServer.origin}/repos/acme/mid-break/issues?direction=asc&per_page=100&sort=created&state=all&after=asc-100>; rel="next"`}
+                });
+                return
+            }
+
+            if (url.searchParams.get('direction') === 'desc') {
+                descAttempts++;
+
+                if (descAttempts === 1) {
                     const resetSec = Math.ceil((Date.now() + 2500) / 1000);
 
                     res.sendJson({
@@ -798,20 +768,9 @@ test.describe('examples/worker/livingTree — any public repository', () => {
                     });
                     return
                 }
-
-                res.sendJson({body: buildIssuePage({count: 1, startDay: 260, startNum: 105})});
-                return
             }
 
-            if (url.searchParams.get('after') === 'cursor-p2') {
-                res.sendJson({body: buildIssuePage({count: 5, startDay: 200, startNum: 101})});
-                return
-            }
-
-            res.sendJson({
-                body   : buildIssuePage({count: 100, startDay: 0, startNum: 1}),
-                headers: {link: `<${mockServer.origin}/repos/acme/probe-limited/issues?state=all&sort=created&direction=asc&per_page=100&after=cursor-p2>; rel="next"`}
-            })
+            sendCursorPage({items, origin: mockServer.origin, repo: 'acme/probe-limited', res, url})
         });
 
         await routeNeoConfig(page, mockServer.origin);
@@ -825,7 +784,7 @@ test.describe('examples/worker/livingTree — any public repository', () => {
 
         appWorker = await attachPageSharedAppWorker({browser, page});
 
-        // During the probe pause, both Store and Canvas Worker already hold and present page 1's 100 rows
+        // During the pause, both Store and Canvas Worker already hold and present page 1's 100 rows
         const duringPause = await appWorker.evaluate(() => ({
             storeCount: Neo.examples.worker.livingTree.TreeState.stores.tickets.count
         }));
@@ -840,23 +799,30 @@ test.describe('examples/worker/livingTree — any public repository', () => {
         // Automatic continuation after reset reaches 105 unique lights with zero duplicates
         await expect(page.locator('.living-tree-count')).toContainText('105 lights', {timeout: 15000});
         await expect(warning).toBeHidden({timeout: 15000});
-        expect(probeAttempts).toBe(2);
+        expect(descAttempts).toBe(2);
 
         const afterResume = await appWorker.evaluate(() => {
-            const items = Neo.examples.worker.livingTree.TreeState.stores.tickets.items;
+            const rows = Neo.examples.worker.livingTree.TreeState.stores.tickets.items;
 
             return {
-                count : items.length,
-                unique: new Set(items.map(row => row.id)).size
+                count : rows.length,
+                unique: new Set(rows.map(row => row.id)).size
             }
         });
 
         expect(afterResume).toEqual({count: 105, unique: 105});
         await expect(page.locator('.living-tree-date')).not.toHaveText('');
 
-        // Switching to an empty repository clears the previous date readout alongside counts
+        // Mid-load network drop on page 2 keeps page 1's 100 lights visible and reports incomplete stop
         const repoInput = page.getByLabel('GitHub repository');
 
+        await repoInput.fill('acme/mid-break');
+        await repoInput.press('Enter');
+        await expect(page.locator('.living-tree-count')).toContainText('100 lights', {timeout: 15000});
+        await expect(page.locator('.living-tree-error')).toContainText('100 loaded — stopped early', {timeout: 15000});
+        await expect(page.locator('.living-tree-error')).toContainText('remaining items were not loaded');
+
+        // Switching to an empty repository clears the previous date readout alongside counts
         await repoInput.fill('acme/empty-repo');
         await repoInput.press('Enter');
         await expect(page.locator('.living-tree-error')).toContainText('has no public issues or pull requests yet', {timeout: 15000});

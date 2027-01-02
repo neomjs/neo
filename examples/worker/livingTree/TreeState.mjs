@@ -3,8 +3,10 @@ import StateProvider from '../../../src/state/Provider.mjs';
 import Tickets       from './Tickets.mjs';
 
 const
+    githubSshPrefixRe = /^(?:ssh:\/\/)?git@github\.com[:/]/i,
     githubUrlPrefixRe = /^(?:https?:\/\/)?(?:www\.)?github\.com\//i,
-    repoSlugRe        = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
+    ownerRe           = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/,
+    repoPartRe        = /^[A-Za-z0-9._-]{1,100}$/;
 
 /**
  * @summary What all windows of the tree share: the active repository, loading status, history, and how far the tree has grown.
@@ -38,6 +40,7 @@ class TreeState extends StateProvider {
          * @member {Object} data
          */
         data: {
+            ascCount           : 0,
             asOf               : '',
             chosen             : null,
             count              : 0,
@@ -45,14 +48,15 @@ class TreeState extends StateProvider {
             coverageMode       : 'full',
             coverageStart      : '',
             dateText           : '',
+            descCount          : 0,
             errorCode          : null,
             errorRepo          : '',
             errorStatus        : null,
-            estimatedTotal     : 0,
             fromCache          : false,
             hasToken           : false,
             isBlocked          : false,
             isGrowing          : false,
+            isIncomplete       : false,
             isLoaded           : false,
             isLoadingRepo      : false,
             isRateLimited      : false,
@@ -67,11 +71,8 @@ class TreeState extends StateProvider {
             rateLimitResetAt   : null,
             repo               : null,
             repoInput          : '',
-            sampled            : false,
-            sampleStep         : 1,
             ticket             : {id: null, isOpen: false, openedText: '', stateText: '', title: '', url: ''},
-            time               : 0,
-            totalPages         : 0
+            time               : 0
         },
         /**
          * @member {Object} formulas
@@ -81,29 +82,34 @@ class TreeState extends StateProvider {
             descriptionText: ({repo}) => repo
                 ? `Every issue and pull request of ${repo} is one light in this tree. Height is time.`
                 : 'Every ticket and every pull request of Neo.mjs, the software that runs this page, is one light in this tree. Height is time.',
-            errorText: ({errorCode, errorRepo, errorStatus}) => TreeState.formatError({errorCode, errorRepo, errorStatus}),
-            hintText : ({asOf, isBlocked}) => isBlocked
+            errorText: ({errorCode, errorRepo, errorStatus, isIncomplete, loadedCount}) => TreeState.formatError({
+                errorCode,
+                errorRepo,
+                errorStatus,
+                loadedCount: isIncomplete ? loadedCount : 0
+            }),
+            hintText: ({asOf, coverageMode, isBlocked, isIncomplete}) => isBlocked
                 ? 'The browser kept the second window closed. Allow pop-ups for this page, and try again.'
-                : `Turn the tree, come closer, and pick a light to see what it was.${asOf && ` The history ends on ${asOf}.`}`,
+                : `Turn the tree, come closer, and pick a light to see what it was.${asOf && !isIncomplete && coverageMode === 'full' ? ` The history ends on ${asOf}.` : ''}`,
             isCustomRepo: ({repo}) => Boolean(repo),
             openText    : ({open}) => TreeState.count(open),
-            progressText: ({isLoadingRepo, isRateLimited, loadedCount, loadedPages, repo, totalPages}) => {
+            progressText: ({ascCount, descCount, isLoadingRepo, isRateLimited, loadedCount, repo}) => {
                 if (!isLoadingRepo || isRateLimited || !repo) {
                     return ''
                 }
 
-                if (totalPages > 1 && loadedPages > 0) {
-                    return `Loading page ${loadedPages} of ${totalPages} (${TreeState.count(loadedCount)} lights)…`
-                }
-
                 if (loadedCount > 0) {
-                    return `Loaded ${TreeState.count(loadedCount)} lights…`
+                    if (ascCount > 0 && descCount > 0) {
+                        return `${TreeState.count(loadedCount)} loaded (first ${TreeState.count(ascCount)} and last ${TreeState.count(descCount)}) — loading more…`
+                    }
+
+                    return `${TreeState.count(loadedCount)} loaded — loading more…`
                 }
 
                 return `Loading ${repo} from GitHub…`
             },
             pullText     : ({pulls}) => TreeState.count(pulls),
-            rateLimitText: ({isRateLimited, loadedCount, nowMs, rateLimitResetAt}) => {
+            rateLimitText: ({ascCount, descCount, isRateLimited, loadedCount, nowMs, rateLimitResetAt}) => {
                 if (!isRateLimited || !rateLimitResetAt) {
                     return ''
                 }
@@ -111,31 +117,30 @@ class TreeState extends StateProvider {
                 let seconds  = Math.max(0, Math.ceil((rateLimitResetAt - (nowMs || Date.now())) / 1000)),
                     clock    = TreeState.formatResetClock(rateLimitResetAt),
                     waitText = seconds > 0 ? `in ${TreeState.formatWait(seconds)}` : 'now',
-                    keptText = loadedCount > 0 ? `Showing ${TreeState.count(loadedCount)} lights so far; resumes` : 'Resumes';
+                    endsText = ascCount > 0 && descCount > 0
+                        ? ` (first ${TreeState.count(ascCount)} and last ${TreeState.count(descCount)})`
+                        : '',
+                    keptText = loadedCount > 0
+                        ? `Showing ${TreeState.count(loadedCount)} lights so far${endsText}; resumes`
+                        : 'Resumes';
 
                 return `GitHub rate limit reached. ${keptText} at ${clock} (${waitText}), or enter a personal token to continue immediately.`
             },
-            samplingText: ({coverageEnd, coverageMode, coverageStart, estimatedTotal, isRefreshIncomplete, loadedCount, sampled, sampleStep}) => {
+            samplingText: ({ascCount, coverageEnd, coverageMode, coverageStart, descCount, errorCode, isRefreshIncomplete, loadedCount}) => {
                 let parts = [],
-                    span  = TreeState.formatDateSpan(coverageStart, coverageEnd);
+                    span  = TreeState.formatDateSpan(coverageStart, coverageEnd),
+                    range = span ? ` (${span})` : '';
 
-                if (coverageMode === 'partial' && loadedCount > 0) {
-                    let target = estimatedTotal > loadedCount ? ` of ~${TreeState.count(estimatedTotal)}` : '',
-                        range  = span ? ` (${span})` : '';
-
-                    parts.push(`Partial history: showing ${TreeState.count(loadedCount)}${target}${range}. Add a personal token for more.`)
-                } else if (sampled && estimatedTotal > 0) {
-                    if (sampleStep > 1) {
-                        parts.push(`Sampled: every ${TreeState.ordinal(sampleStep)} of ${TreeState.count(estimatedTotal)}. Add a personal token for a fuller tree.`)
-                    } else if (loadedCount > 0 && loadedCount < estimatedTotal) {
-                        let range = span ? ` across ${span}` : '';
-
-                        parts.push(`Sampled: ${TreeState.count(loadedCount)} of ${TreeState.count(estimatedTotal)}${range}. Add a personal token for a fuller tree.`)
+                if (coverageMode === 'partial' && loadedCount > 0 && !errorCode) {
+                    if (ascCount > 0 && descCount > 0) {
+                        parts.push(`Partial history: ${TreeState.count(loadedCount)} loaded — first ${TreeState.count(ascCount)} and last ${TreeState.count(descCount)}${range}. The middle is not loaded yet; add a personal token or load remaining when the limit resets.`)
+                    } else {
+                        parts.push(`Partial history: ${TreeState.count(loadedCount)} loaded${range} — remaining items not loaded. Add a personal token or load remaining when the limit resets.`)
                     }
                 }
 
                 if (isRefreshIncomplete) {
-                    parts.push('Incremental refresh paused at the request limit; reload or add a personal token to load remaining updates.')
+                    parts.push('Incremental refresh paused at the request limit; load remaining or add a personal token for the rest.')
                 }
 
                 return parts.join(' ')
@@ -241,15 +246,39 @@ class TreeState extends StateProvider {
      * @param {String|null} data.errorCode
      * @param {String}      data.errorRepo
      * @param {Number|null} data.errorStatus
+     * @param {Number}      [data.loadedCount=0] Count of lights already loaded when a mid-load error stopped progress.
      * @returns {String}
      * @static
      */
-    static formatError({errorCode, errorRepo, errorStatus}) {
+    static formatError({errorCode, errorRepo, errorStatus, loadedCount=0}) {
         if (!errorCode) {
             return ''
         }
 
+        if (loadedCount > 0) {
+            let count  = TreeState.count(loadedCount),
+                detail = {
+                    crossOrigin : 'cross-origin pagination link refused',
+                    forbidden   : 'GitHub denied access',
+                    httpError   : `GitHub returned HTTP ${errorStatus || 'error'}`,
+                    notFound    : 'repository unavailable',
+                    offline     : 'network error',
+                    unauthorized: 'GitHub rejected that token'
+                },
+                reason = Object.hasOwn(detail, errorCode) ? ` (${detail[errorCode]})` : '',
+                next   = errorCode === 'offline'
+                    ? ' Check your network connection and try again.'
+                    : errorCode === 'unauthorized'
+                        ? ' Clear or replace the token and try again.'
+                        : errorCode === 'crossOrigin'
+                            ? ''
+                            : ' Try again in a moment.';
+
+            return `${count} loaded — stopped early${reason}; remaining items were not loaded.${next}`
+        }
+
         let messages = {
+            crossOrigin : `Stopped loading ${errorRepo || 'that repository'}: GitHub returned a cross-origin pagination link.`,
             empty       : `${errorRepo} has no public issues or pull requests yet. Try another repository or return to Neo.mjs.`,
             forbidden   : `GitHub denied access to ${errorRepo}. Verify the repository is public, or add a personal token.`,
             httpError   : `GitHub returned HTTP ${errorStatus || 'error'} for ${errorRepo}. Wait a moment and try again.`,
@@ -259,7 +288,7 @@ class TreeState extends StateProvider {
             unauthorized: 'GitHub rejected that token. Clear it for public repositories, or enter a valid personal access token.'
         };
 
-        return messages[errorCode] || `Could not load ${errorRepo || 'that repository'}. Try again in a moment.`
+        return Object.hasOwn(messages, errorCode) ? messages[errorCode] : `Could not load ${errorRepo || 'that repository'}. Try again in a moment.`
     }
 
     /**
@@ -287,25 +316,6 @@ class TreeState extends StateProvider {
             rem  = seconds % 60;
 
         return rem ? `${mins}m ${rem}s` : `${mins}m`
-    }
-
-    /**
-     * @summary Formats a positive integer with its English ordinal suffix (`1st`, `2nd`, `3rd`, `4th`, `11th`).
-     * @param {Number} value
-     * @returns {String}
-     * @static
-     */
-    static ordinal(value) {
-        let abs = Math.abs(Math.round(value)),
-            mod = abs % 100;
-
-        if (mod >= 11 && mod <= 13) {
-            return `${abs}th`
-        }
-
-        let suffix = {1: 'st', 2: 'nd', 3: 'rd'}[abs % 10] || 'th';
-
-        return `${abs}${suffix}`
     }
 
     /**
@@ -405,23 +415,27 @@ class TreeState extends StateProvider {
         let me        = this,
             {tickets} = me.stores,
             row       = index === null ? null : tickets.getAt(index),
-            days, isOpen, isPull, name, repo;
+            days, isOpen, isPull, name, repo, state, team;
 
         if (!row || !tickets.columns) {
             return {id: null}
         }
 
+        team   = tickets.columns.team;
         days   = row.closed - row.opened;
         isOpen = row.closed === null;
         isPull = !['I', 'i'].includes(row.state);
         repo   = tickets.columns.repo || 'neomjs/neo';
-        name   = tickets.columns.repo ? null : tickets.columns.team?.[row.author];
+        name   = tickets.columns.repo
+            ? null
+            : (team instanceof Map ? team.get(row.author) : (team && Object.hasOwn(team, row.author) ? team[row.author] : null));
+        state  = Object.hasOwn(TreeState.states, row.state) ? TreeState.states[row.state] : '';
 
         return {
             id        : row.id,
             isOpen,
             openedText: `Opened by ${name ? `${name}, an AI maintainer,` : row.author} on ${me.dayText(row.opened)}`,
-            stateText : isOpen ? 'Still open' : `${TreeState.states[row.state]} ${days ? `after ${TreeState.count(days)} day${days > 1 ? 's' : ''}` : 'on the same day'}`,
+            stateText : isOpen ? 'Still open' : `${state} ${days ? `after ${TreeState.count(days)} day${days > 1 ? 's' : ''}` : 'on the same day'}`,
             title     : `${isPull ? 'Pull request' : 'Ticket'} #${row.id}${row.subs ? `, split into ${row.subs}` : ''}`,
             url       : `https://github.com/${repo}/${isPull ? 'pull' : 'issues'}/${row.id}`
         }
@@ -545,7 +559,7 @@ class TreeState extends StateProvider {
     }
 
     /**
-     * @summary Updates loading progress, sampling status, rate-limit countdown and errors streamed from the Data Worker.
+     * @summary Updates loading progress, dual-cursor coverage status, rate-limit countdown and errors streamed from the Data Worker.
      * @param {Object} progress Progress payload emitted by `GitHubParser`.
      * @protected
      */
@@ -557,25 +571,32 @@ class TreeState extends StateProvider {
         }
 
         let progressRepo   = progress.repo || progress.error?.repo,
+            progressLoadId = progress.loadId ?? progress.error?.loadId ?? null,
             activeRepo     = me.getData('repo'),
+            activeLoadId   = me.stores.tickets.activeLoadId,
             publishedCount = me.stores.tickets.count;
 
         if (progressRepo && progressRepo !== activeRepo) {
             return
         }
 
+        if (progressLoadId != null && activeLoadId > 0 && progressLoadId !== activeLoadId) {
+            return
+        }
+
         if (progress.phase === 'rateLimited') {
             me.setData({
+                ascCount        : progress.ascCount ?? me.getData('ascCount'),
+                descCount       : progress.descCount ?? me.getData('descCount'),
                 errorCode       : null,
-                estimatedTotal  : progress.estimatedTotal ?? me.getData('estimatedTotal'),
+                isIncomplete    : false,
                 isLoadingRepo   : true,
                 isRateLimited   : true,
                 isTokenOpen     : true,
                 loadedCount     : publishedCount,
                 loadedPages     : progress.loadedPages ?? me.getData('loadedPages'),
                 nowMs           : Date.now(),
-                rateLimitResetAt: progress.resetAt,
-                totalPages      : progress.totalPages ?? me.getData('totalPages')
+                rateLimitResetAt: progress.resetAt
             });
             return
         }
@@ -590,26 +611,31 @@ class TreeState extends StateProvider {
 
         if (progress.phase === 'error') {
             let {code, repo, status} = progress.error || {},
+                keptPartial          = publishedCount > 0,
                 updates              = {
+                    coverageMode    : keptPartial ? 'partial' : 'full',
                     errorCode       : code || 'httpError',
                     errorRepo       : repo || activeRepo || '',
                     errorStatus     : status ?? null,
+                    isIncomplete    : keptPartial,
                     isLoadingRepo   : false,
                     isRateLimited   : false,
                     isTokenOpen     : ['forbidden', 'notFound', 'unauthorized'].includes(code) ? true : me.getData('isTokenOpen'),
+                    loadedCount     : publishedCount,
                     rateLimitResetAt: null
                 };
 
-            if (publishedCount === 0) {
+            if (!keptPartial) {
                 Object.assign(updates, {
-                    asOf       : '',
-                    count      : 0,
-                    dateText   : '',
-                    isLoaded   : false,
-                    loadedCount: 0,
-                    marks      : [],
-                    open       : 0,
-                    pulls      : 0
+                    ascCount : 0,
+                    asOf     : '',
+                    count    : 0,
+                    dateText : '',
+                    descCount: 0,
+                    isLoaded : false,
+                    marks    : [],
+                    open     : 0,
+                    pulls    : 0
                 })
             }
 
@@ -628,48 +654,46 @@ class TreeState extends StateProvider {
 
         if (progress.phase === 'done') {
             me.setData({
+                ascCount           : progress.ascCount ?? me.getData('ascCount'),
                 coverageEnd        : progress.coverageEnd ?? me.getData('coverageEnd'),
-                coverageMode       : progress.coverageMode ?? (progress.partial ? 'partial' : progress.sampled ? 'sampled' : 'full'),
+                coverageMode       : progress.coverageMode ?? (progress.partial ? 'partial' : 'full'),
                 coverageStart      : progress.coverageStart ?? me.getData('coverageStart'),
-                estimatedTotal     : progress.estimatedTotal ?? me.getData('estimatedTotal'),
+                descCount          : progress.descCount ?? me.getData('descCount'),
                 fromCache          : Boolean(progress.fromCache),
+                isIncomplete       : false,
                 isLoadingRepo      : false,
                 isRateLimited      : false,
                 isRefreshIncomplete: Boolean(progress.incompleteRefresh),
                 loadedCount        : publishedCount,
-                loadedPages        : progress.totalPages ?? me.getData('loadedPages'),
-                rateLimitResetAt   : null,
-                sampled            : Boolean(progress.sampled),
-                sampleStep         : progress.sampleStep || 1,
-                totalPages         : progress.totalPages ?? me.getData('totalPages')
+                loadedPages        : progress.loadedPages ?? me.getData('loadedPages'),
+                rateLimitResetAt   : null
             });
             return
         }
 
         me.setData({
+            ascCount           : progress.ascCount ?? me.getData('ascCount'),
             coverageEnd        : progress.coverageEnd ?? me.getData('coverageEnd'),
             coverageMode       : progress.coverageMode ?? me.getData('coverageMode'),
             coverageStart      : progress.coverageStart ?? me.getData('coverageStart'),
+            descCount          : progress.descCount ?? me.getData('descCount'),
             errorCode          : null,
-            estimatedTotal     : progress.estimatedTotal ?? me.getData('estimatedTotal'),
             fromCache          : Boolean(progress.fromCache),
+            isIncomplete       : false,
             isLoadingRepo      : !progress.complete,
             isRateLimited      : false,
             isRefreshIncomplete: Boolean(progress.incompleteRefresh),
             loadedCount        : publishedCount,
             loadedPages        : progress.loadedPages ?? me.getData('loadedPages'),
-            rateLimitResetAt   : null,
-            sampled            : Boolean(progress.sampled),
-            sampleStep         : progress.sampleStep || 1,
-            totalPages         : progress.totalPages ?? me.getData('totalPages')
+            rateLimitResetAt   : null
         })
     }
 
     /**
      * @summary Opens a public GitHub repository (`owner/name`) or restores Neo.mjs's bundled tree when empty.
-     * @param {String|null} rawRepo          Repository slug, GitHub URL, or empty/null for Neo.mjs bundled history.
+     * @param {String|null} rawRepo               Repository slug, GitHub URL, or empty/null for Neo.mjs bundled history.
      * @param {Object}      [options={}]
-     * @param {Boolean}     [options.force=false] True to reload even when the requested repo is already active.
+     * @param {Boolean}     [options.force=false] True to reload or continue partial coverage even when the repo is already active.
      * @returns {Promise<{ok: Boolean, repo: String|null}>}
      */
     async openRepo(rawRepo, {force=false}={}) {
@@ -678,9 +702,10 @@ class TreeState extends StateProvider {
 
         if (parsed === null) {
             me.setData({
-                errorCode  : 'invalidRepo',
-                errorRepo  : String(rawRepo || '').trim(),
-                errorStatus: null
+                errorCode   : 'invalidRepo',
+                errorRepo   : String(rawRepo || '').trim(),
+                errorStatus : null,
+                isIncomplete: false
             });
             return {ok: false, repo: me.getData('repo')}
         }
@@ -701,6 +726,7 @@ class TreeState extends StateProvider {
 
         me.set({closings: [], lastFrame: null, pulls: [0], reached: null});
         me.setData({
+            ascCount           : 0,
             asOf               : '',
             chosen             : null,
             count              : 0,
@@ -708,12 +734,13 @@ class TreeState extends StateProvider {
             coverageMode       : 'full',
             coverageStart      : '',
             dateText           : '',
+            descCount          : 0,
             errorCode          : null,
             errorRepo          : '',
             errorStatus        : null,
-            estimatedTotal     : 0,
             fromCache          : false,
             isGrowing          : false,
+            isIncomplete       : false,
             isLoaded           : false,
             isLoadingRepo      : Boolean(targetRepo),
             isRateLimited      : false,
@@ -726,26 +753,28 @@ class TreeState extends StateProvider {
             rateLimitResetAt   : null,
             repo               : targetRepo,
             repoInput          : targetRepo || '',
-            sampled            : false,
-            sampleStep         : 1,
-            time               : 0,
-            totalPages         : 0
+            time               : 0
         });
 
         me.fire('repochange', {repo: targetRepo});
 
         try {
             if (targetRepo) {
-                await tickets.loadRepo(targetRepo)
+                await tickets.loadRepo(targetRepo, {force})
             } else {
                 await tickets.loadBundled()
             }
         } catch {
             if (me.loadGeneration === generation) {
+                let keptPartial = tickets.count > 0;
+
                 me.setData({
+                    coverageMode : keptPartial ? 'partial' : 'full',
                     errorCode    : 'offline',
                     errorRepo    : targetRepo || 'neomjs/neo',
-                    isLoadingRepo: false
+                    isIncomplete : keptPartial,
+                    isLoadingRepo: false,
+                    loadedCount  : tickets.count
                 })
             }
 
@@ -760,7 +789,7 @@ class TreeState extends StateProvider {
     }
 
     /**
-     * @summary Normalizes user-entered repository input (`owner/name` or GitHub URL) into a clean slug.
+     * @summary Normalizes user-entered repository input (`owner/name`, GitHub HTTPS URL, or SSH remote) into a validated slug.
      * @param {String|null} raw Raw input text.
      * @returns {String|null} `''` for empty input (bundled Neo.mjs), `owner/name` when valid, or `null` when malformed.
      */
@@ -771,18 +800,36 @@ class TreeState extends StateProvider {
             return ''
         }
 
-        cleaned = cleaned
-            .replace(githubUrlPrefixRe, '')
-            .replace(/\.git$/i, '')
-            .replace(/^\/+|\/+$/g, '');
+        let isGithubUrl = githubUrlPrefixRe.test(cleaned),
+            isGithubSsh = !isGithubUrl && githubSshPrefixRe.test(cleaned);
 
-        let parts = cleaned.split('/').filter(Boolean);
-
-        if (parts.length >= 2) {
-            cleaned = `${parts[0]}/${parts[1]}`
+        if (isGithubUrl) {
+            cleaned = cleaned
+                .replace(githubUrlPrefixRe, '')
+                .replace(/[?#].*$/, '')
+                .replace(/^\/+|\/+$/g, '')
+        } else if (isGithubSsh) {
+            cleaned = cleaned
+                .replace(githubSshPrefixRe, '')
+                .replace(/^\/+|\/+$/g, '')
+        } else {
+            cleaned = cleaned.replace(/^\/+|\/+$/g, '')
         }
 
-        return repoSlugRe.test(cleaned) ? cleaned : null
+        let parts = cleaned.split('/');
+
+        if (isGithubUrl ? parts.length < 2 : parts.length !== 2) {
+            return null
+        }
+
+        let owner = parts[0],
+            name  = parts[1].replace(/\.git$/i, '');
+
+        if (!ownerRe.test(owner) || !repoPartRe.test(name) || name === '.' || name === '..') {
+            return null
+        }
+
+        return `${owner}/${name}`
     }
 
     /**

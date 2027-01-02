@@ -378,8 +378,10 @@ class TreeLayout extends Base {
      * @protected
      */
     createBoughs(rows, {authors, team={}, trunk=[]}) {
-        let boughs = new Map(),
-            names  = authors.map(login => team[login] ?? (trunk.includes(login) ? '' : 'Community'));
+        let boughs   = new Map(),
+            teamMap  = team instanceof Map ? team : new Map(Object.entries(team || {})),
+            trunkSet = trunk instanceof Set ? trunk : new Set(trunk || []),
+            names    = authors.map(login => teamMap.get(login) ?? (trunkSet.has(login) ? '' : 'Community'));
 
         rows.forEach(row => {
             let name = names[row.by];
