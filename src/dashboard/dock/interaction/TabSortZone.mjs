@@ -166,27 +166,14 @@ class TabSortZone extends TabHeaderSortZone {
     dockSourceToolbarRect = null
 
     /**
-     * The resolved {@link Neo.manager.DragCoordinator} singleton, bound at {@link #construct} for a
-     * cross-window ({@link #sortGroup}) zone — synchronously when `Neo.manager.DragCoordinator` is
-     * already instantiated in the worker, or via a cached dynamic import otherwise (with
-     * {@link #onDragStart} awaiting that import if a drag begins before warm-up settles) — so drag
-     * move and end handlers read it synchronously. `null` for an in-window-only dock or before a
-     * lazy dynamic import resolves.
+     * Resolved {@link Neo.manager.DragCoordinator} singleton for a {@link #sortGroup} zone; see {@link #resolveDragCoordinator}.
      * @member {Neo.manager.DragCoordinator|null} dragCoordinator=null
      * @protected
      */
     dragCoordinator = null
 
     /**
-     * Warms the cross-window {@link Neo.manager.DragCoordinator} OFF the drag hot path: a `sortGroup`
-     * zone calls {@link #resolveDragCoordinator} at construction — binding synchronously when the
-     * singleton is already instantiated or starting the cached dynamic import otherwise — so
-     * {@link #onDragMove} / {@link #processDragEnd} read {@link #dragCoordinator} synchronously during
-     * a gesture instead of awaiting a module load while `Neo.manager.DomEvent.fire` events are in
-     * flight (it does not await the drag handlers, so a drag-time async boundary would let a fast
-     * release finalize before the move engages the coordinator). The import stays out of module scope —
-     * the adapter's static import of this class never pulls the `manager.Window` chain into a
-     * non-dragging environment — and never fires for an in-window-only dock.
+     * Calls {@link #resolveDragCoordinator} for a {@link #sortGroup} zone and wires tear-out boundary re-fire listeners.
      * @param {Object} config
      */
     construct(config) {
@@ -303,10 +290,9 @@ class TabSortZone extends TabHeaderSortZone {
     /**
      * @summary Stamps ordinary tab-drag payload identity before delegating to {@link Neo.draggable.DragZone#dragStart}.
      *
-     * Runs before the main-thread `setConfigs` handshake and `dragStart` event so listeners and early
-     * cross-window move frames observe `dockItemId`, `dockSourceOwnershipId`, and `dockSourceWorkspaceId`
-     * without waiting for {@link Neo.draggable.container.SortZone#onDragStart} to return. Whole-stack
-     * drags stamp their own payload (including `dockGroupNodeId`) before invoking this method.
+     * Runs before the main-thread handshake so listeners and early cross-window move frames observe
+     * `dockItemId`, `dockSourceOwnershipId`, and `dockSourceWorkspaceId`. Whole-stack drags stamp
+     * their own payload (including `dockGroupNodeId`) before calling this method.
      * @param {Object} data Drag-start event payload
      * @param {...*}   args Additional arguments forwarded to `super.dragStart`
      * @returns {Promise<void>}
@@ -449,13 +435,10 @@ class TabSortZone extends TabHeaderSortZone {
     }
 
     /**
-     * Extends the base drag-start: resolves the cross-window coordinator when `sortGroup` is set and
-     * `dragCoordinator` is not yet bound, then stamps the cross-window payload identity onto the
-     * dragged tab button — `dockItemId` (the dock catalog id), `dockSourceOwnershipId` (the commit
-     * authority resolved from the coordinator), and `dockSourceWorkspaceId` (this document's
-     * workspace-set key). The coordinator hands exactly this component to a remote target's hooks, so
-     * the stamp is what lets the receiving workspace discriminate a foreign drop and compose
-     * `transferItem` without any dock knowledge entering the coordinator (§2.3 dock-blind invariant).
+     * Extends the base drag-start: awaits {@link #resolveDragCoordinator} when a {@link #sortGroup}
+     * zone is not yet bound, snapshots toolbar/card geometry, and stamps cross-window payload
+     * identity (`dockItemId`, `dockSourceOwnershipId`, `dockSourceWorkspaceId`) via {@link #dragStart}
+     * (or inline for whole-stack drags) so remote targets can discriminate foreign drops (§2.3).
      * @param {Object} data Drag-start event payload
      */
     async onDragStart(data) {
@@ -478,7 +461,7 @@ class TabSortZone extends TabHeaderSortZone {
 
             let [toolbarRect] = await Promise.all([
                 me.owner?.getDomRect() ?? null,
-                me.sortGroup && !me.dragCoordinator ? me.resolveDragCoordinator?.() : null
+                me.sortGroup && !me.dragCoordinator ? me.resolveDragCoordinator() : null
             ]);
 
             if (me.isDestroying || me.isDestroyed) return;
@@ -511,7 +494,7 @@ class TabSortZone extends TabHeaderSortZone {
         let [toolbarRect, cardRect] = await Promise.all([
             me.owner?.getDomRect() ?? null,
             me.owner?.up?.()?.getCardContainer?.()?.getDomRect?.() ?? null,
-            me.sortGroup && !me.dragCoordinator ? me.resolveDragCoordinator?.() : null
+            me.sortGroup && !me.dragCoordinator ? me.resolveDragCoordinator() : null
         ]);
 
         if (me.isDestroying || me.isDestroyed) return;
@@ -519,19 +502,7 @@ class TabSortZone extends TabHeaderSortZone {
         me.dockSourceToolbarRect = toolbarRect;
         me.dockSourceCardRect    = cardRect;
 
-        await super.onDragStart(data);
-
-        if (me.isDestroying || me.isDestroyed) return;
-
-        let item = me.dragComponent;
-
-        if (item) {
-            delete item.dockGroupNodeId;
-            delete item.dockItemId;
-            item.dockItemId            = me.resolveDraggedItemId();
-            item.dockSourceOwnershipId = me.resolveSourceOwnershipId();
-            item.dockSourceWorkspaceId = me.dockWorkspaceId
-        }
+        await super.onDragStart(data)
     }
 
     /**
@@ -858,16 +829,14 @@ class TabSortZone extends TabHeaderSortZone {
     }
 
     /**
-     * Resolves the `Neo.manager.DragCoordinator` singleton onto the synchronous {@link #dragCoordinator}
-     * handle. When `Neo.manager.DragCoordinator` is already instantiated in the worker (`NeoInstance`),
-     * it binds synchronously with zero async tick lag; otherwise it falls back to a cached dynamic
-     * import so repeat calls share one load. Kept OUT of module scope so the adapter's static import
-     * of this SortZone (for its projected `sortZoneConfig`) does NOT pull the
-     * `DragCoordinator → manager.Window` import-time chain (Window's `construct()` touches
-     * `Neo.currentWorker.on` at `setupClass`) into environments that never drag, e.g. the unit test
-     * loader (which stubs the worker only inside its setup call, after ESM hoists the imports).
-     * {@link #construct} warms it for a cross-window zone so drag handlers read it synchronously;
-     * {@link #onDragStart} awaits it as a safety net whenever a drag begins before an async load settles.
+     * Resolves the `Neo.manager.DragCoordinator` singleton onto {@link #dragCoordinator}: binds
+     * synchronously when already instantiated (`NeoInstance`), otherwise falls back to a cached
+     * dynamic import so repeat calls share one load. Kept out of module scope so static imports of
+     * this class never pull `DragCoordinator → manager.Window` (whose `construct()` touches
+     * `Neo.currentWorker.on` at `setupClass`) into non-dragging environments such as unit tests.
+     * {@link #construct} warms it for a {@link #sortGroup} zone so drag handlers read it
+     * synchronously (`DomEvent.fire` does not await them); {@link #onDragStart} awaits it if a
+     * drag starts before an async load settles.
      * @returns {Promise<Neo.manager.DragCoordinator>}
      */
     resolveDragCoordinator() {

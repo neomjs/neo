@@ -189,17 +189,20 @@ test.describe('Neo.dashboard.dock.interaction.TabSortZone', () => {
         });
 
         test('resolves dockItemId from the dragged button index in owner.getTabButtons() when an earlier tab is overflow-withheld', async () => {
-            const withheldTab = {id: 'tab-0', hidden: true, vdom: {removeDom: true}},
-                  visibleTabA = {id: 'tab-1', vdom: {}},
-                  visibleTabB = {id: 'tab-2', vdom: {}},
-                  fired       = [],
-                  original    = TabHeaderSortZone.prototype.onDragStart;
+            const withheldTab       = {id: 'tab-0', hidden: true, vdom: {removeDom: true}},
+                  visibleTabA       = {id: 'tab-1', vdom: {}},
+                  visibleTabB       = {id: 'tab-2', vdom: {}},
+                  fired             = [],
+                  originalOnStart   = TabHeaderSortZone.prototype.onDragStart,
+                  originalDragStart = TabHeaderSortZone.prototype.dragStart;
 
-            TabHeaderSortZone.prototype.onDragStart = async function() {
+            TabHeaderSortZone.prototype.onDragStart = async function(data) {
                 // Simulate SortZone#onDragStart filtering out withheldTab: visibleTabA is index 0 in sortableItems
                 this.dragComponent = visibleTabA;
-                this.startIndex    = 0
+                this.startIndex    = 0;
+                await DockTabSortZone.prototype.dragStart.call(this, data)
             };
+            TabHeaderSortZone.prototype.dragStart = async function() {};
 
             const zone = {
                 dockItemIds     : ['audit', 'metrics', 'logs'],
@@ -235,7 +238,8 @@ test.describe('Neo.dashboard.dock.interaction.TabSortZone', () => {
                     ['dockTearOutEntry', 'metrics']
                 ])
             } finally {
-                TabHeaderSortZone.prototype.onDragStart = original
+                TabHeaderSortZone.prototype.onDragStart = originalOnStart;
+                TabHeaderSortZone.prototype.dragStart   = originalDragStart
             }
         })
     });
