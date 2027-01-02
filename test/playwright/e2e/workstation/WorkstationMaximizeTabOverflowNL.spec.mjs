@@ -279,6 +279,13 @@ test.describe('Workstation maximized tab overflow (Neural Link)', () => {
         expect(Math.abs(widthNow - projectedOwnerSize), 'the applied split keeps its pre-resize provenance while the pane has grown')
             .toBeGreaterThan(1);
 
+        // Layout can change before the next ResizeObserver delivery. Other resizes share this queue.
+        await expect.poll(() => page.evaluate(({id, width}) =>
+            globalThis.__neoHeldToolbarResizes.some(({message: {data}}) =>
+                data?.id === id && Math.abs(data.borderBoxSize?.inlineSize - width) <= 1
+            ), {id: toolbarId, width: widthNow}
+        ), {message: 'the wide toolbar resize is held', timeout: 10000}).toBe(true);
+
         // Handing the held resize back — no forced projection anywhere — must bring the partition of
         // the new width on its own: the hardened oracle waits for exactly that observable result.
         expect(await releaseToolbarResize(page), 'the held resize was captured').toBeGreaterThan(0);
