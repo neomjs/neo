@@ -302,6 +302,9 @@ test.describe('Neo.code.Diff — live Chromium component verification', () => {
 
         const root = page.locator(`#${DIFF_ID}`);
 
+        // The diff before this one is short, too. Only more rows than it had say that the new one is here
+        await expect.poll(() => root.locator('> li').count()).toBeGreaterThan(10);
+
         await expect.poll(async () => {
             const [range] = await neo.getConfig(DIFF_ID, ['mountedRange']);
             return range[1] - range[0]
