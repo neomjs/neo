@@ -16,19 +16,19 @@ setup({
     }
 });
 
-import {test, expect}                      from '@playwright/test';
-import Neo                                 from '../../../../../src/Neo.mjs';
-import * as core                           from '../../../../../src/core/_export.mjs';
-import DomApiVnodeCreator                  from '../../../../../src/vdom/util/DomApiVnodeCreator.mjs';
-import VdomHelper                          from '../../../../../src/vdom/Helper.mjs';
-import {resolveAction, STRUCTURAL_ACTIONS} from '../../../../../src/vdom/util/DeltaGrammar.mjs';
-import deCatalog                           from '../../../../../src/localization/catalogs/de.mjs';
-import esCatalog                           from '../../../../../src/localization/catalogs/es.mjs';
-import frCatalog                           from '../../../../../src/localization/catalogs/fr.mjs';
-import HighlightJs                         from '../../../../../src/util/HighlightJs.mjs';
-import MarkdownComponent                   from '../../../../../src/component/markdown/Component.mjs';
-import VDomUtil                            from '../../../../../src/util/VDom.mjs';
-import realHljs                            from '../../../../../dist/highlight/highlight.custom.js';
+import {test, expect}                     from '@playwright/test';
+import Neo                                from '../../../../../src/Neo.mjs';
+import * as core                          from '../../../../../src/core/_export.mjs';
+import DomApiVnodeCreator                 from '../../../../../src/vdom/util/DomApiVnodeCreator.mjs';
+import VdomHelper                         from '../../../../../src/vdom/Helper.mjs';
+import {resolveAction, structuralActions} from '../../../../../src/vdom/util/DeltaGrammar.mjs';
+import deCatalog                          from '../../../../../src/localization/catalogs/de.mjs';
+import esCatalog                          from '../../../../../src/localization/catalogs/es.mjs';
+import frCatalog                          from '../../../../../src/localization/catalogs/fr.mjs';
+import HighlightJs                        from '../../../../../src/util/HighlightJs.mjs';
+import MarkdownComponent                  from '../../../../../src/component/markdown/Component.mjs';
+import VDomUtil                           from '../../../../../src/util/VDom.mjs';
+import realHljs                           from '../../../../../dist/highlight/highlight.custom.js';
 
 class CustomCodeMarkdown extends MarkdownComponent {
     static config = {
@@ -69,7 +69,7 @@ test.describe('Neo.component.markdown.Component — streaming deltas', () => {
     const effectiveActions = deltas => deltas.map(delta => resolveAction(delta));
 
     const structuralTargets = deltas => deltas
-        .filter(delta => STRUCTURAL_ACTIONS.has(resolveAction(delta)))
+        .filter(delta => structuralActions.has(resolveAction(delta)))
         .map(delta => delta.id ?? delta.vnode?.id ?? null);
 
     test.beforeEach(async () => {
@@ -128,7 +128,7 @@ test.describe('Neo.component.markdown.Component — streaming deltas', () => {
 
         const {deltas} = await component.promiseUpdate();
 
-        const structural = deltas.filter(delta => STRUCTURAL_ACTIONS.has(resolveAction(delta)));
+        const structural = deltas.filter(delta => structuralActions.has(resolveAction(delta)));
 
         // The new block arrives via insertNode; nothing structural targets a settled id.
         expect(structural.length).toBeGreaterThan(0);

@@ -1,19 +1,19 @@
 import {test, expect} from '@playwright/test';
 import {
-    ACTIONS,
-    ATTRIBUTE_REMOVAL_SENTINELS,
-    FIELD_CONTRACTS,
-    ID_SORTS,
-    IMPLICIT_ACTION,
-    RESERVED_TARGET_IDS,
-    STRUCTURAL_ACTIONS,
+    actions,
+    attributeRemovalSentinels,
     checkActionValidity,
     checkExplicitTarget,
     checkRemoveLastOrdering,
     checkRequiredFields,
     checkStructuralUniqueness,
+    fieldContracts,
+    idSorts,
+    implicitAction,
     normalizeBatch,
+    reservedTargetIds,
     resolveAction,
+    structuralActions,
     validateBatch
 } from '../../../../src/vdom/util/DeltaGrammar.mjs';
 
@@ -34,12 +34,12 @@ const rulesOf = findings => findings.map(finding => finding.rule);
 
 test.describe('DeltaGrammar vocabulary', () => {
     test('names the complete dispatched action set', () => {
-        expect([...ACTIONS].sort()).toEqual([
+        expect([...actions].sort()).toEqual([
             'focusNode', 'insertNode', 'moveNode', 'removeAll',
             'removeNode', 'replaceChild', 'updateNode', 'updateVtext'
         ]);
 
-        expect(IMPLICIT_ACTION).toBe('updateNode')
+        expect(implicitAction).toBe('updateNode')
     });
 
     test('resolveAction applies the implicit-updateNode wire spelling', () => {
@@ -49,24 +49,24 @@ test.describe('DeltaGrammar vocabulary', () => {
     });
 
     test('every action carries a field contract with addressable id sorts', () => {
-        [...ACTIONS].forEach(action => {
-            const contract = FIELD_CONTRACTS[action];
+        [...actions].forEach(action => {
+            const contract = fieldContracts[action];
 
             expect(contract).toBeDefined();
             expect(Array.isArray(contract.required)).toBe(true);
             expect(contract.addressableSorts.length).toBeGreaterThan(0);
             contract.addressableSorts.forEach(sort => {
-                expect(Object.values(ID_SORTS)).toContain(sort)
+                expect(Object.values(idSorts)).toContain(sort)
             })
         })
     });
 
     test('exposes the sentinel and reserved-target encodings', () => {
-        expect(ATTRIBUTE_REMOVAL_SENTINELS).toEqual([null, '']);
-        expect(RESERVED_TARGET_IDS.has('document.body')).toBe(true);
-        expect(RESERVED_TARGET_IDS.has('neo-component-1')).toBe(false);
-        expect(STRUCTURAL_ACTIONS.has('updateNode')).toBe(false);
-        expect(STRUCTURAL_ACTIONS.has('moveNode')).toBe(true)
+        expect(attributeRemovalSentinels).toEqual([null, '']);
+        expect(reservedTargetIds.has('document.body')).toBe(true);
+        expect(reservedTargetIds.has('neo-component-1')).toBe(false);
+        expect(structuralActions.has('updateNode')).toBe(false);
+        expect(structuralActions.has('moveNode')).toBe(true)
     });
 
     test('normalizeBatch mirrors the dispatch boundary EXACTLY — non-arrays wrap, including garbage', () => {

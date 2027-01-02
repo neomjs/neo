@@ -31,7 +31,7 @@
  * The complete set of consumer-dispatched delta actions.
  * @type {Set<String>}
  */
-export const ACTIONS = new Set([
+export const actions = new Set([
     'focusNode',
     'insertNode',
     'moveNode',
@@ -48,7 +48,7 @@ export const ACTIONS = new Set([
  * so this implicit spelling is the most common form on the wire.
  * @type {String}
  */
-export const IMPLICIT_ACTION = 'updateNode';
+export const implicitAction = 'updateNode';
 
 /**
  * Target ids which resolve to global objects instead of element lookups.
@@ -56,7 +56,7 @@ export const IMPLICIT_ACTION = 'updateNode';
  * must carry an explicit element id (see `checkExplicitTarget`).
  * @type {Set<String>}
  */
-export const RESERVED_TARGET_IDS = new Set([
+export const reservedTargetIds = new Set([
     'body',
     'document',
     'document.body',
@@ -75,7 +75,7 @@ export const RESERVED_TARGET_IDS = new Set([
  * and is deliberately outside this module's scope.
  * @type {Object}
  */
-export const ID_SORTS = Object.freeze({
+export const idSorts = Object.freeze({
     element : 'element',
     fragment: 'fragment',
     vtext   : 'vtext'
@@ -96,13 +96,13 @@ export const ID_SORTS = Object.freeze({
  * - `addressableSorts`: which id sorts the action's consumer paths can address.
  * @type {Object}
  */
-export const FIELD_CONTRACTS = Object.freeze({
+export const fieldContracts = Object.freeze({
     focusNode: Object.freeze({
-        addressableSorts: [ID_SORTS.element],
+        addressableSorts: [idSorts.element],
         required        : ['id']
     }),
     insertNode: Object.freeze({
-        addressableSorts: [ID_SORTS.element, ID_SORTS.fragment],
+        addressableSorts: [idSorts.element, idSorts.fragment],
         // `id` is emitted by some manual producers and ignored by the consumer —
         // the inserted node's identity lives inside `vnode.id` / the HTML string.
         optional        : ['hasLeadingTextChildren', 'id', 'postMountUpdates'],
@@ -110,29 +110,29 @@ export const FIELD_CONTRACTS = Object.freeze({
         required        : ['index', 'parentId']
     }),
     moveNode: Object.freeze({
-        addressableSorts: [ID_SORTS.element, ID_SORTS.fragment],
+        addressableSorts: [idSorts.element, idSorts.fragment],
         required        : ['id', 'index', 'parentId']
     }),
     removeAll: Object.freeze({
-        addressableSorts: [ID_SORTS.element],
+        addressableSorts: [idSorts.element],
         required        : ['parentId']
     }),
     removeNode: Object.freeze({
-        addressableSorts: [ID_SORTS.element, ID_SORTS.fragment, ID_SORTS.vtext],
+        addressableSorts: [idSorts.element, idSorts.fragment, idSorts.vtext],
         optional        : ['parentId'],
         required        : ['id']
     }),
     replaceChild: Object.freeze({
-        addressableSorts: [ID_SORTS.element],
+        addressableSorts: [idSorts.element],
         required        : ['fromId', 'parentId', 'toId']
     }),
     updateNode: Object.freeze({
-        addressableSorts: [ID_SORTS.element],
+        addressableSorts: [idSorts.element],
         required        : [],
         targetRule      : 'explicit-or-reserved'
     }),
     updateVtext: Object.freeze({
-        addressableSorts: [ID_SORTS.vtext],
+        addressableSorts: [idSorts.vtext],
         required        : ['id', 'parentId', 'value']
     })
 });
@@ -142,7 +142,7 @@ export const FIELD_CONTRACTS = Object.freeze({
  * Used by the U5 candidate predicate.
  * @type {Set<String>}
  */
-export const STRUCTURAL_ACTIONS = new Set([
+export const structuralActions = new Set([
     'insertNode',
     'moveNode',
     'removeNode',
@@ -157,7 +157,7 @@ export const STRUCTURAL_ACTIONS = new Set([
  * (e.g. `checked`) are boolean-coerced from their string form.
  * @type {ReadonlyArray<null|String>}
  */
-export const ATTRIBUTE_REMOVAL_SENTINELS = Object.freeze([null, '']);
+export const attributeRemovalSentinels = Object.freeze([null, '']);
 
 /**
  * Resolves a delta's effective action, applying the implicit-updateNode wire spelling.
@@ -169,7 +169,7 @@ export function resolveAction(delta) {
         return undefined
     }
 
-    return delta.action || IMPLICIT_ACTION
+    return delta.action || implicitAction
 }
 
 /**
@@ -201,7 +201,7 @@ export function checkActionValidity(deltas) {
 
         if (!delta || typeof delta !== 'object') {
             findings.push({rule: 'U1', deltaIndex, detail: 'delta is not an object'})
-        } else if (!ACTIONS.has(action)) {
+        } else if (!actions.has(action)) {
             findings.push({rule: 'U1', deltaIndex, detail: `unknown action "${delta.action}"`})
         }
     });
@@ -226,11 +226,11 @@ export function checkRequiredFields(deltas, opts = {}) {
     normalizeBatch(deltas).forEach((delta, deltaIndex) => {
         const action = resolveAction(delta);
 
-        if (!delta || typeof delta !== 'object' || !ACTIONS.has(action)) {
+        if (!delta || typeof delta !== 'object' || !actions.has(action)) {
             return // U1 territory; do not double-report
         }
 
-        const contract = FIELD_CONTRACTS[action];
+        const contract = fieldContracts[action];
 
         contract.required.forEach(field => {
             if (delta[field] === undefined || delta[field] === null) {
@@ -280,7 +280,7 @@ export function checkRemoveLastOrdering(deltas) {
 
         if (action === 'removeNode') {
             removeTailStartedAt ??= deltaIndex
-        } else if (removeTailStartedAt !== null && ACTIONS.has(action)) {
+        } else if (removeTailStartedAt !== null && actions.has(action)) {
             findings.push({
                 rule      : 'U3',
                 deltaIndex,
@@ -342,7 +342,7 @@ export function checkStructuralUniqueness(deltas) {
     normalizeBatch(deltas).forEach((delta, deltaIndex) => {
         const action = resolveAction(delta);
 
-        if (!STRUCTURAL_ACTIONS.has(action)) {
+        if (!structuralActions.has(action)) {
             return
         }
 
