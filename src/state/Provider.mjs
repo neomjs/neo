@@ -199,13 +199,6 @@ class Provider extends Base {
      */
     #ownedStores = new Set()
     /**
-     * Coalesces record-field writes queued during an active `internalSetData()` call so multiple
-     * paths targeting the same Record flush as a single `record.set({...})` call.
-     * @member {Map<Object, Object>|null} #pendingRecordWrites=null
-     * @private
-     */
-    #pendingRecordWrites = null
-    /**
      * Holds the last state of the providers above while the component has no parent, see {@link #onParentChange}.
      * @member {Neo.state.Provider|null} #standIn=null
      * @private
@@ -1098,33 +1091,18 @@ class Provider extends Base {
      *
      * All updates are batched by the public `setData` methods to ensure effects run only once.
      * Use `setData()` or `setDataAtSameLevel()` instead of calling this method directly.
-     * @param {Object|String}      key                   The property to set, or an object of key-value pairs.
-     * @param {*}                  value                 The new value.
-     * @param {Neo.state.Provider} [originStateProvider] Enables hierarchical owner lookup; absent updates stay local.
+     * @param {Object|String}            key                   The property to set, or an object of key-value pairs.
+     * @param {*}                        value                 The new value.
+     * @param {Neo.state.Provider}       [originStateProvider] Enables hierarchical owner lookup; absent updates stay local.
+     * @param {Map<Object, Object>|null} [recordWrites=null]   Collects coalesced Record field writes for the current batch.
      * @protected
      */
-    internalSetData(key, value, originStateProvider) {
-        let me          = this,
-            isBatchRoot = !me.#pendingRecordWrites;
-
-        if (isBatchRoot) {
-            let recordWrites = new Map();
-
-            me.#pendingRecordWrites = recordWrites;
-
-            try {
-                me.internalSetData(key, value, originStateProvider)
-            } finally {
-                me.#pendingRecordWrites = null
-            }
-
-            recordWrites.size > 0 && me.flushRecordWrites(recordWrites);
-            return
-        }
+    internalSetData(key, value, originStateProvider, recordWrites=null) {
+        let me = this;
 
         if (Neo.isObject(key)) {
             Object.entries(key).forEach(([dataKey, dataValue]) => {
-                me.internalSetData(dataKey, dataValue, originStateProvider)
+                me.internalSetData(dataKey, dataValue, originStateProvider, recordWrites)
             });
             return
         }
@@ -1136,21 +1114,27 @@ class Provider extends Base {
 
             let recordTarget = targetProvider.findRecordWriteTarget(key);
 
-            if (recordTarget) {
-                let {fieldPath, record} = recordTarget,
-                    fields              = me.#pendingRecordWrites.get(record);
+            if (recordTarget && recordTarget.fieldPath in recordTarget.record) {
+                let {fieldPath, record} = recordTarget;
 
-                if (!fields) {
-                    fields = {};
-                    me.#pendingRecordWrites.set(record, fields)
+                if (recordWrites) {
+                    let fields = recordWrites.get(record);
+
+                    if (!fields) {
+                        fields = {};
+                        recordWrites.set(record, fields)
+                    }
+
+                    fields[fieldPath] = value
+                } else {
+                    me.flushRecordWrites(new Map([[record, {[fieldPath]: value}]]))
                 }
 
-                fields[fieldPath] = value;
                 return
             }
         }
 
-        // Now 'key' is a string path not crossing a bound Record.
+        // Now 'key' is a string path not targeting a declared field on a bound Record.
         // Non-empty plain objects drill down to preserve partial-merge semantics; empty `{}` falls
         // through to initialize/reset the path and clear stale descendants. Records stay atomic.
         if (Neo.typeOf(value) === 'Object') {
@@ -1158,7 +1142,7 @@ class Provider extends Base {
 
             if (entries.length > 0) {
                 entries.forEach(([nestedKey, nestedValue]) => {
-                    me.internalSetData(`${key}.${nestedKey}`, nestedValue, originStateProvider)
+                    me.internalSetData(`${key}.${nestedKey}`, nestedValue, originStateProvider, recordWrites)
                 });
                 return // We've delegated the setting to deeper paths.
             }
@@ -1576,9 +1560,13 @@ class Provider extends Base {
      * @param {*}             value
      */
     setData(key, value) {
+        let me           = this,
+            recordWrites = new Map();
+
         EffectManager.pause();
         try {
-            this.internalSetData(key, value, this)
+            me.internalSetData(key, value, me, recordWrites);
+            recordWrites.size > 0 && me.flushRecordWrites(recordWrites)
         } finally {
             EffectManager.resume()
         }
@@ -1595,9 +1583,13 @@ class Provider extends Base {
      * @param {*}             value
      */
     setDataAtSameLevel(key, value) {
+        let me           = this,
+            recordWrites = new Map();
+
         EffectManager.pause();
         try {
-            this.internalSetData(key, value)
+            me.internalSetData(key, value, undefined, recordWrites);
+            recordWrites.size > 0 && me.flushRecordWrites(recordWrites)
         } finally {
             EffectManager.resume()
         }

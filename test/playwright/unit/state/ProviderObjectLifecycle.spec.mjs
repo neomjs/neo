@@ -482,7 +482,7 @@ test.describe('Neo.state.Provider object lifecycle, null bubbling & empty object
             expect(provider.getData('prim.name')).toBe('Promoted');
             expect(primHistory).toEqual(['guest', {name: 'Promoted'}]);
 
-            // 5. Record parent stays intact and routes field writes to the Record (ignoring undeclared fields)
+            // 5. Record parent stays intact; declared fields route to the Record, undeclared fields stay in state beside it
             provider.setData('rec.firstName', 'Grace');
             expect(provider.getData('rec')).toBe(record);
             expect(record.firstName).toBe('Grace');
@@ -490,7 +490,7 @@ test.describe('Neo.state.Provider object lifecycle, null bubbling & empty object
 
             provider.setData('rec.customFlag', true);
             expect(provider.getData('rec')).toBe(record);
-            expect(provider.getData('rec.customFlag')).toBeUndefined()
+            expect(provider.getData('rec.customFlag')).toBe(true)
         } finally {
             user1Effect.destroy();
             user2Effect.destroy();

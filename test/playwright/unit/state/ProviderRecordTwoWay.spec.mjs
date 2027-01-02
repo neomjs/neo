@@ -675,8 +675,14 @@ test.describe('Neo.state.Provider two-way Record field writes', () => {
             expect(storelessA.count).toBe(42);
             expect(provider1.getData('selected.count')).toBe(42);
 
-            // 5. Frozen record data throws TypeError identically to record.set(), leaves zero divergence,
-            //    and does not leave #pendingRecordWrites stuck for subsequent writes
+            // 5. Undeclared fields stay in provider state beside the Record without mutating the Record
+            provider1.setData('selected.isEditing', true);
+            expect(provider1.getData('selected')).toBe(storelessA);
+            expect(provider1.getData('selected.isEditing')).toBe(true);
+            expect('isEditing' in storelessA).toBe(false);
+
+            // 6. Frozen record data throws TypeError identically to record.set(), leaves zero divergence,
+            //    and leaves subsequent writes working cleanly (local per-call write map)
             const frozenRecord = RecordFactory.createRecord(model, {id: 3, code: 'LOCKED', count: 1});
             Object.freeze(frozenRecord[Symbol.for('data')]);
 
