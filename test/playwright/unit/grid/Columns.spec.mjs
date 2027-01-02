@@ -217,7 +217,7 @@ test.describe.serial('Grid Columns & ResponsiveLockPolicy ownership', () => {
 
         await createGrid({columns});
 
-        // The depth a nested cell measured when its pooled component was created (issue 25077):
+        // The depth a nested cell measured when its pooled component was created:
         // replacing the column set builds a new column instance for the same field, while the row
         // keeps reusing the pooled component, so the depth has to survive the replacement.
         grid.columns.get('b').cellDepth = 2;

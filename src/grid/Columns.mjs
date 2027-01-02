@@ -418,7 +418,7 @@ class Columns extends Collection {
             // Pooled cell components survive a column replacement: rows key them by dataField, so a
             // nested cell is reused by the new column instance for its field and never created again.
             // Its measured depth is therefore carried over, or the new instance reports the flat
-            // default and a window flush stops above the nested child (issue 25077).
+            // default and a window flush stops above the nested child.
             cellDepths     = new Map((me.items || []).filter(column => column.cellDepth > 1).map(column => [column.dataField, column.cellDepth]));
 
         if (columns) {
