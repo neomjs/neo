@@ -55,16 +55,52 @@ test.describe('Dependency Galaxy', () => {
         await expect(vessel.locator('canvas').first()).toBeVisible();
         await expect(tab).toHaveCount(0);
 
+        // Sample the composited WebGL output in window two. The renderer dims
+        // off-path nodes while keeping the selected dependency path bright.
+        const canvas             = vessel.locator('canvas').first();
+        const brightVioletPixels = async () => vessel.evaluate(async png => {
+            const image = new Image();
+            image.src = 'data:image/png;base64,' + png;
+            await image.decode();
+
+            const surface = document.createElement('canvas');
+            surface.width = image.width;
+            surface.height = image.height;
+
+            const ctx = surface.getContext('2d');
+            ctx.drawImage(image, 0, 0);
+            const {data} = ctx.getImageData(0, 0, image.width, image.height);
+            let   count  = 0;
+
+            for (let i = 0; i < data.length; i += 4) {
+                if (data[i + 2] > 150 && data[i + 2] - data[i + 1] > 70) {
+                    count++
+                }
+            }
+
+            return count
+        }, (await canvas.screenshot()).toString('base64'));
+
+        await expect.poll(brightVioletPixels).toBeGreaterThan(100);
+        const initial = await brightVioletPixels();
+
         await page.getByRole('gridcell', {
             name : '@colordx/core',
             exact: true
         }).first().click();
+
+        await expect.poll(brightVioletPixels).toBeLessThan(initial / 2);
 
         await page.getByRole('tab', {
             name: 'Dependency paths'
         }).click();
 
         await expect(page.getByText(/→.*@colordx\/core/)).toBeVisible();
+
+        // The detached scene must retain bright path nodes, not go blank.
+        const focused = await brightVioletPixels();
+        expect(focused).toBeGreaterThan(0);
+        expect(focused).toBeLessThan(initial / 2);
 
         await vessel.close({runBeforeUnload: true});
 
