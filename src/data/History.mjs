@@ -134,10 +134,11 @@ class History extends Base {
         let me = this;
 
         me.#admission ??= {
-            canRedo   : me.canRedo,
-            canUndo   : me.canUndo,
-            checkpoint: me.#history.captureState(),
-            events    : []
+            appendedStep: null,
+            canRedo     : me.canRedo,
+            canUndo     : me.canUndo,
+            checkpoint  : me.#history.captureState(),
+            events      : []
         }
     }
 
@@ -187,6 +188,7 @@ class History extends Base {
 
         try {
             retained = me.#history.append(row);
+            me.#admission.appendedStep = retained;
             me.queueChange('append', retained);
             onAdmitted?.(retained)
         } catch (error) {
@@ -375,6 +377,43 @@ class History extends Base {
         me.admit();
         me.queueChange('hydrate');
         me.deliver()
+    }
+
+    /**
+     * @summary Verifies during an open admission that `step` is the exact retained Undo entry at the cursor.
+     * @param {Object|null} step Candidate step returned during admission
+     * @returns {Boolean}
+     * @protected
+     */
+    isAdmittedNextUndo(step) {
+        let me = this;
+
+        return Boolean(
+            step
+            && typeof step === 'object'
+            && !me.#applying
+            && me.#admission !== null
+            && me.#admission.appendedStep === step
+            && me.#history?.peek('undo') === step
+        )
+    }
+
+    /**
+     * @summary Reports whether `step` is the exact retained row that {@link #undo} would apply next.
+     * Checks object identity against the current Undo entry in constant time without exporting history.
+     * Returns `false` for absent steps, while busy (`applying` or `admitting`), or for retired, copied,
+     * or previous-lifetime steps (including after `hydrateState`).
+     * @param {Object|null} step Retained frozen step reference
+     * @returns {Boolean}
+     */
+    isNextUndo(step) {
+        let me = this;
+
+        if (!step || typeof step !== 'object' || me.#applying || me.#admission || !me.#history) {
+            return false
+        }
+
+        return me.#history.peek('undo') === step
     }
 
     /**
