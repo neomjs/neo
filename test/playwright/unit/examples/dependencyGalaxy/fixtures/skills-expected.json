@@ -1,0 +1,27 @@
+{
+  "repository": "neomjs/neo-agent-skills",
+  "commit": "760faa3",
+  "npmVersion": "11.20.0",
+  "nodes": [
+    [
+      "node_modules/acorn",
+      "8.19.2"
+    ],
+    [
+      "node_modules/semver",
+      "7.8.6"
+    ]
+  ],
+  "edges": [
+    [
+      "",
+      "acorn",
+      "node_modules/acorn"
+    ],
+    [
+      "",
+      "semver",
+      "node_modules/semver"
+    ]
+  ]
+}

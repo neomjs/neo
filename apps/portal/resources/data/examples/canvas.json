@@ -440,5 +440,36 @@
             "dist_prod": "dist/production/examples/component/hopfFibration/index.html"
         },
         "hiddenIn": []
+    },
+    {
+        "id": "dependency-galaxy",
+        "family": "canvas",
+        "order": 459,
+        "since": "14.3.0",
+        "component": "Canvas Worker",
+        "name": "Dependency Galaxy",
+        "environments": [
+            "Desktop",
+            "Mobile"
+        ],
+        "feature": "Explore npm dependencies in an interactive 3D galaxy without uploading your lockfile",
+        "lookFor": "Choose or drop a package-lock.json, search for packages, and select duplicate versions to explore their dependency paths.",
+        "keywords": [
+            "npm",
+            "dependencies",
+            "lockfile",
+            "graph",
+            "canvas-worker",
+            "privacy"
+        ],
+        "image": "devmode/dependency-galaxy-14.jpg",
+        "sourceUrl": "examples/worker/dependencyGalaxy",
+        "urls": {
+            "devmode": "examples/worker/dependencyGalaxy/index.html",
+            "dist_dev": "dist/development/examples/worker/dependencyGalaxy/index.html",
+            "dist_esm": "dist/esm/examples/worker/dependencyGalaxy/index.html",
+            "dist_prod": "dist/production/examples/worker/dependencyGalaxy/index.html"
+        },
+        "hiddenIn": []
     }
 ]

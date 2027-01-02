@@ -1,0 +1,74 @@
+{
+  "name": "fixture-root",
+  "version": "1.0.0",
+  "lockfileVersion": 2,
+  "requires": true,
+  "packages": {
+    "": {
+      "name": "fixture-root",
+      "version": "1.0.0",
+      "workspaces": [
+        "packages/*"
+      ],
+      "dependencies": {
+        "fixture-leaf": "file:vendor/fixture-leaf-1.0.0.tgz"
+      }
+    },
+    "node_modules/fixture-a": {
+      "resolved": "packages/a",
+      "link": true
+    },
+    "node_modules/fixture-b": {
+      "resolved": "packages/b",
+      "link": true
+    },
+    "node_modules/fixture-leaf": {
+      "version": "1.0.0",
+      "resolved": "file:vendor/fixture-leaf-1.0.0.tgz",
+      "integrity": "sha512-qnFJUIL3Tby1EqYXhzq5WU7D6U72wkb3o7QYS9jgLbN8kIWjtLfVLdYn00lTA7EPcLFWEk2S73PRj4RA9DjG5A=="
+    },
+    "packages/a": {
+      "name": "fixture-a",
+      "version": "1.0.0",
+      "dependencies": {
+        "fixture-b": "1.0.0",
+        "fixture-leaf": "file:../../vendor/fixture-leaf-2.0.0.tgz"
+      }
+    },
+    "packages/a/node_modules/fixture-leaf": {
+      "version": "2.0.0",
+      "resolved": "file:vendor/fixture-leaf-2.0.0.tgz",
+      "integrity": "sha512-/vNm10aMLLms3hhWwKgJzJv1p2N9KFQnfNVDXnAihOqh0f3JaVZmkGU2aWT1V2yYjuNgm7HK0DapVrBUk8m5Cw=="
+    },
+    "packages/b": {
+      "name": "fixture-b",
+      "version": "1.0.0",
+      "peerDependencies": {
+        "fixture-leaf": "1.0.0"
+      }
+    }
+  },
+  "dependencies": {
+    "fixture-a": {
+      "version": "file:packages/a",
+      "requires": {
+        "fixture-b": "1.0.0",
+        "fixture-leaf": "file:../../vendor/fixture-leaf-2.0.0.tgz"
+      },
+      "dependencies": {
+        "fixture-leaf": {
+          "version": "file:../../vendor/fixture-leaf-2.0.0.tgz",
+          "integrity": "sha512-/vNm10aMLLms3hhWwKgJzJv1p2N9KFQnfNVDXnAihOqh0f3JaVZmkGU2aWT1V2yYjuNgm7HK0DapVrBUk8m5Cw=="
+        }
+      }
+    },
+    "fixture-b": {
+      "version": "file:packages/b",
+      "requires": {}
+    },
+    "fixture-leaf": {
+      "version": "file:vendor/fixture-leaf-1.0.0.tgz",
+      "integrity": "sha512-qnFJUIL3Tby1EqYXhzq5WU7D6U72wkb3o7QYS9jgLbN8kIWjtLfVLdYn00lTA7EPcLFWEk2S73PRj4RA9DjG5A=="
+    }
+  }
+}

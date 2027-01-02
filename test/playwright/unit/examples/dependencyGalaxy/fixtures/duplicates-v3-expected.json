@@ -1,0 +1,53 @@
+{
+  "npmVersion": "11.20.0",
+  "nodes": [
+    [
+      "node_modules/fixture-a",
+      "1.0.0"
+    ],
+    [
+      "node_modules/fixture-b",
+      "1.0.0"
+    ],
+    [
+      "node_modules/fixture-leaf",
+      "1.0.0"
+    ],
+    [
+      "packages/a/node_modules/fixture-leaf",
+      "2.0.0"
+    ]
+  ],
+  "edges": [
+    [
+      "",
+      "fixture-a",
+      "node_modules/fixture-a"
+    ],
+    [
+      "",
+      "fixture-b",
+      "node_modules/fixture-b"
+    ],
+    [
+      "",
+      "fixture-leaf",
+      "node_modules/fixture-leaf"
+    ],
+    [
+      "node_modules/fixture-a",
+      "fixture-b",
+      "node_modules/fixture-b"
+    ],
+    [
+      "node_modules/fixture-a",
+      "fixture-leaf",
+      "packages/a/node_modules/fixture-leaf"
+    ],
+    [
+      "node_modules/fixture-b",
+      "fixture-leaf",
+      "node_modules/fixture-leaf"
+    ]
+  ]
+}
